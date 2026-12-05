@@ -441,6 +441,7 @@ class _FxService {
         _r    = Map<String, double>.from((d['rates'] as Map)
             .map((k, v) => MapEntry('$k', (v as num).toDouble())));
         _base = base;
+        _r.remove('ZWG'); // XAMEPAY_ZWG_NO_RATE_V1: free feed ZWG figure is wrong
         _ts   = DateTime.now();
       }
     } catch (_) {}
