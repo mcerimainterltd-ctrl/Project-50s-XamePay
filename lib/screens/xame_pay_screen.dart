@@ -879,7 +879,7 @@ class _XamePayScreenState extends State<XamePayScreen>
                         currency: _currency, fmt: _walletFmt,
                         onSuccess: _loadWallet, snack: _snack,
                         contacts: widget.xameContacts, pinEnabled: _pinEnabled),
-                    _MoreTab(txs: _txs, fmt: _fmt, virtualAccount: _myVirtualAccount, userId: widget.userId, serverUrl: widget.serverUrl),
+                    _MoreTab(txs: _txs, fmt: _walletFmt, virtualAccount: _myVirtualAccount, userId: widget.userId, serverUrl: widget.serverUrl),
                   ],
                 )),
               ]),
@@ -990,7 +990,7 @@ class _XamePayScreenState extends State<XamePayScreen>
       ('📶 Data',     _DataTab(region: _ri, balance: _balance, serverUrl: widget.serverUrl, userId: widget.userId, fmt: _walletFmt, onSuccess: _loadWallet, snack: _snack)),
       ('🧾 Bills',    _BillsTab(region: _ri, balance: _balance, serverUrl: widget.serverUrl, userId: widget.userId, currency: _currency, fmt: _walletFmt, onSuccess: _loadWallet, snack: _snack)),
       ('💸 Send',     _SendTab(region: _ri, balance: _balance, serverUrl: widget.serverUrl, userId: widget.userId, currency: _currency, fmt: _walletFmt, onSuccess: _loadWallet, snack: _snack, contacts: widget.xameContacts, pinEnabled: _pinEnabled, prefilledUserId: prefilledUserId)),
-      ('⋯ More',     _MoreTab(txs: _txs, fmt: _fmt, virtualAccount: _myVirtualAccount, userId: widget.userId, serverUrl: widget.serverUrl)),
+      ('⋯ More',     _MoreTab(txs: _txs, fmt: _walletFmt, virtualAccount: _myVirtualAccount, userId: widget.userId, serverUrl: widget.serverUrl)),
     ];
     if (idx >= tabs.length) return;
     final (title, body) = tabs[idx];
