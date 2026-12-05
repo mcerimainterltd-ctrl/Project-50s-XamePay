@@ -355,7 +355,7 @@ const _kRegions = <RegionInfo>[
     NetItem('ETHIOTELECOM-ET', 'Ethio Tel.','009A44', 'ETT'),
     NetItem('SAFARICOM-ET',    'Safaricom', '4CAF50', 'SAF'),
   ]),
-  RegionInfo('ZWL','Zimbabwe','ZW','Z\$','🇿🇼', [
+  RegionInfo('ZWG','Zimbabwe','ZW','ZiG','🇿🇼', [
     NetItem('ECONET-ZW',  'Econet',  '0033A0', 'ECO'),
     NetItem('NETONE-ZW',  'NetOne',  '009A44', 'NET'),
     NetItem('TELECEL-ZW', 'Telecel', 'E4003B', 'TCL'),
@@ -408,7 +408,7 @@ const _kCurrToCC = {
   'INR':'IN','CAD':'CA','AUD':'AU','MXN':'MX','BRL':'BR','PHP':'PH',
   'MYR':'MY','IDR':'ID','EGP':'EG','MAD':'MA','XOF':'SN','XAF':'CM',
   'QAR':'QA','VND':'VN','THB':'TH','PKR':'PK','AED':'AE','SAR':'SA',
-  'TRY':'TR','JPY':'JP','SGD':'SG','ZWL':'ZW','COP':'CO','ARS':'AR',
+  'TRY':'TR','JPY':'JP','SGD':'SG','ZWG':'ZW','COP':'CO','ARS':'AR',
 };
 
 RegionInfo _region(String c) =>
@@ -5355,7 +5355,7 @@ const _kBillsCC = {
   'SGD':'SG','EGP':'EG','SAR':'SA','TRY':'TR','MXN':'MX','IDR':'ID',
   'PHP':'PH','MYR':'MY','BRL':'BR','ZMW':'ZM','UGX':'UG','TZS':'TZ',
   'RWF':'RW','XOF':'SN','XAF':'CM','QAR':'QA','VND':'VN','THB':'TH',
-  'PKR':'PK','MAD':'MA','ETB':'ET','ZWL':'ZW','COP':'CO','ARS':'AR',
+  'PKR':'PK','MAD':'MA','ETB':'ET','ZWG':'ZW','COP':'CO','ARS':'AR',
 };
 
 class _BillsTab extends StatefulWidget {
