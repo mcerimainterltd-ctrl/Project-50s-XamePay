@@ -253,6 +253,19 @@ jobs:
           storeFile=release.jks
           KEYEOF
 
+      - name: Add Maven Central fallback for Gradle
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/repos.gradle <<'GRADLE'
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  mavenCentral()
+                  google()
+                  gradlePluginPortal()
+              }
+          }
+          GRADLE
+
       - name: Build release APK
         run: |
           flutter build apk \
