@@ -1166,9 +1166,7 @@ class _XamePayScreenState extends State<XamePayScreen>
                     final d = jsonDecode(r.body);
                     if (d["success"] == true) {
                       final url = Uri.parse(d["paymentLink"]);
-                      if (await canLaunchUrl(url)) {
-                        await launchUrl(url, mode: LaunchMode.externalApplication);
-                      } else { _snack("Could not open payment page"); }
+                      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) { _snack("Could not open payment page"); }
                     } else { _snack(d["message"] ?? "Payment initialization failed"); }
                   } catch (_) { _snack("Payment failed — check connection"); }
                 },
@@ -1262,9 +1260,7 @@ class _XamePayScreenState extends State<XamePayScreen>
                       final d = jsonDecode(r.body);
                       if (d["success"] == true) {
                         final url = Uri.parse(d["paymentLink"]);
-                        if (await canLaunchUrl(url)) {
-                          await launchUrl(url, mode: LaunchMode.externalApplication);
-                        } else { _snack("Could not open payment page"); }
+                        if (!await launchUrl(url, mode: LaunchMode.externalApplication)) { _snack("Could not open payment page"); }
                       } else { _snack(d["message"] ?? "Payment initialization failed"); }
                     } catch (_) { _snack("Payment failed — check connection"); }
                   },
