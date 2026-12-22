@@ -91,7 +91,7 @@ class WalletTx {
         type             = j['type']   ?? 'debit',
         status           = j['status'] ?? 'Completed',
         ts               = j['ts']     ?? DateTime.now().toIso8601String(),
-        amount           = (j['amount']     as num?)?.toDouble() ?? 0,
+        amount           = ((j['amount']     as num?)?.toDouble() ?? 0.0).abs(), // XAMEPAY_TX_AMOUNT_ABS_V1: the sign comes from the type
         sentAmount       = (j['sentAmount'] as num?)?.toDouble(),
         recvAmount       = (j['recvAmount'] as num?)?.toDouble(),
         fxRate           = (j['fxRate']     as num?)?.toDouble(),

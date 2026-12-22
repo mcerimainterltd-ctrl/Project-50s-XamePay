@@ -29,6 +29,11 @@ class XamePayApp extends StatelessWidget {
     return MaterialApp(
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
+      // XAMEPAY_NAV_INSET_V1: keeps every page above the phone's navigation buttons
+      builder: (context, child) => ColoredBox(
+        color: const Color(0xFF04231B),
+        child: SafeArea(top: false, left: false, right: false, child: child ?? const SizedBox.shrink()),
+      ),
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: warmWhite,
