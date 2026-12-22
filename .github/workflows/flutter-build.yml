@@ -58,6 +58,23 @@ jobs:
           print("Set android:label to XamePay")
           PY
 
+      # XAMEPAY_ICON_RETURN_V1
+      - name: Return to XamePay when its icon is tapped
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          m = manifest.read_text()
+          old, new = 'android:launchMode="singleTop"', 'android:launchMode="singleTask"'
+          if new not in m:
+              if m.count(old) != 1:
+                  raise SystemExit("Expected exactly one singleTop launchMode; refusing to guess.")
+              manifest.write_text(m.replace(old, new))
+          print("XamePay launchMode is singleTask")
+          PY
+
       - name: Install XamePay launcher icons
         shell: bash
         run: |
