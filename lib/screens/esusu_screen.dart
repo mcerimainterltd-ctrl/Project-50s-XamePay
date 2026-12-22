@@ -1,0 +1,746 @@
+// lib/screens/esusu_screen.dart
+// XAMEPAY_ESUSU_UI_V1: Esusu entry button, group list, create, join and group pages.
+// Limits and rules come from the server. The button stays hidden until the server makes it visible.
+import 'dart:convert';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
+import '../core/services/auth_service.dart';
+
+const _bg = Color(0xFF04231B);
+const _card = Color(0xFF0A3327);
+const _muted = Color(0xFF8FB5A5);
+const _gold = Color(0xFFE6C978);
+const _green = Color(0xFF0FA66F);
+const _red = Color(0xFFFF8A80);
+const _every = {'daily': 'day', 'weekly': 'week', 'monthly': 'month'};
+const _freqLabel = {'daily': 'Daily', 'weekly': 'Weekly', 'monthly': 'Monthly'};
+
+typedef _Json = Map<String, dynamic>;
+
+String _naira(num v) => '₦${NumberFormat('#,##0.00', 'en_US').format(v)}';
+String _date(dynamic iso) {
+  final d = DateTime.tryParse('${iso ?? ''}');
+  return d == null ? '' : DateFormat('d MMM yyyy').format(d.toLocal());
+}
+num _n(dynamic v) => v is num ? v : 0;
+List<_Json> _list(dynamic v) => ((v as List?) ?? const []).map((e) => _Json.from(e as Map)).toList();
+
+class _Api {
+  final String serverUrl, userId;
+  const _Api(this.serverUrl, this.userId);
+
+  Future<_Json> get([String path = '', Map<String, String> query = const {}]) async {
+    final r = await http.get(
+      Uri.parse('$serverUrl/api/wallet/esusu$path').replace(queryParameters: {'userId': userId, ...query}),
+      headers: await AuthService().authenticatedHeaders(),
+    ).timeout(const Duration(seconds: 15));
+    return _Json.from(jsonDecode(r.body) as Map);
+  }
+
+  Future<_Json> post(String action, _Json body) async {
+    final r = await http.post(
+      Uri.parse('$serverUrl/api/wallet/esusu/$action'),
+      headers: await AuthService().authenticatedHeaders(),
+      body: jsonEncode({'userId': userId, ...body}),
+    ).timeout(const Duration(seconds: 30));
+    return _Json.from(jsonDecode(r.body) as Map);
+  }
+
+  // Safe to repeat: the server recognises a request it has already completed.
+  Future<_Json?> postTwice(String action, _Json body) async {
+    for (var i = 0; i < 2; i++) {
+      try { return await post(action, body); } catch (_) {}
+    }
+    return null;
+  }
+}
+
+Future<String?> _askPin(BuildContext context, String title, String message) {
+  var pin = '';
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: _card,
+      title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 17)),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(message, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+        const SizedBox(height: 12),
+        TextField(
+          autofocus: true,
+          obscureText: true,
+          maxLength: 6,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (v) => pin = v,
+          style: const TextStyle(color: Colors.white, fontSize: 20, letterSpacing: 8),
+          decoration: const InputDecoration(
+            filled: false,
+            counterText: '',
+            labelText: 'Transaction PIN',
+            labelStyle: TextStyle(color: _muted, letterSpacing: 0, fontSize: 14),
+          ),
+        ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
+          onPressed: () { if (pin.length >= 4) Navigator.pop(ctx, pin); },
+          child: const Text('Confirm'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<bool> _confirm(BuildContext context, String title, String message, String action) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: _card,
+      title: Text(title, style: const TextStyle(color: Colors.white, fontSize: 17)),
+      content: Text(message, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Back', style: TextStyle(color: Colors.white54))),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(action),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+AppBar _bar(String title) => AppBar(
+      backgroundColor: _card,
+      foregroundColor: Colors.white,
+      elevation: 0,
+      title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+    );
+
+Widget _box(List<Widget> children) => Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    );
+
+Widget _heading(String t) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(t, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+    );
+
+Widget _line(String a, String b, {Color color = Colors.white}) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(a, style: const TextStyle(color: _muted, fontSize: 13)),
+        const SizedBox(width: 12),
+        Expanded(child: Text(b, textAlign: TextAlign.right, style: TextStyle(color: color, fontSize: 13))),
+      ]),
+    );
+
+Widget _button(String label, VoidCallback? onPressed, {bool busy = false}) => ElevatedButton(
+      style: ElevatedButton.styleFrom(
+          backgroundColor: _gold, foregroundColor: Colors.black, minimumSize: const Size.fromHeight(48)),
+      onPressed: busy ? null : onPressed,
+      child: busy
+          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+          : Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+    );
+
+// The rules a member agrees to before any money moves.
+Widget _rules(_Json g) {
+  final every = _every['${g['frequency']}'] ?? 'round';
+  final grace = _n(g['graceDays']).toInt();
+  final fee = _n(g['feePercent']);
+  final rules = [
+    'You pay ${_naira(_n(g['contribution']))} every $every, for ${g['size']} rounds.',
+    'Each round, one member receives ${_naira(_n(g['pot']))}${fee > 0 ? ', less a $fee% fee' : ''}.',
+    g['order'] == 'random' ? 'Turns are drawn at random when the group starts.' : 'Turns follow the order people join.',
+    if (_n(g['depositPerMember']) > 0)
+      'You lock ${_naira(_n(g['depositPerMember']))} now as a security deposit. You get it back at the end if you pay every time.',
+    'Payments leave your wallet automatically on each due date.',
+    grace > 0
+        ? 'If someone pays late, the payout can wait up to $grace ${grace == 1 ? 'day' : 'days'}. After that, their deposit is used.'
+        : 'If someone does not pay on time, their deposit is used.',
+  ];
+  return _box([
+    _heading('How this group works'),
+    for (final r in rules)
+      Padding(padding: const EdgeInsets.only(bottom: 6),
+          child: Text('•  $r', style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4))),
+    const SizedBox(height: 4),
+    const Text('If a member stops paying for good, you may receive less. Only join people you trust.',
+        style: TextStyle(color: _gold, fontSize: 13, height: 1.4)),
+  ]);
+}
+
+// Button on the wallet card. Draws nothing unless the server says this user can see Esusu.
+class EsusuEntry extends StatefulWidget {
+  final String serverUrl, userId, refreshKey;
+  final Future<void> Function() onChanged;
+  const EsusuEntry({super.key, required this.serverUrl, required this.userId,
+      required this.refreshKey, required this.onChanged});
+  @override
+  State<EsusuEntry> createState() => _EsusuEntryState();
+}
+
+class _EsusuEntryState extends State<EsusuEntry> {
+  bool _visible = false;
+
+  @override
+  void initState() { super.initState(); _check(); }
+
+  @override
+  void didUpdateWidget(EsusuEntry old) {
+    super.didUpdateWidget(old);
+    if (old.refreshKey != widget.refreshKey || old.userId != widget.userId) _check();
+  }
+
+  Future<void> _check() async {
+    if (widget.userId.isEmpty) return;
+    try {
+      final d = await _Api(widget.serverUrl, widget.userId).get();
+      if (mounted && d['success'] == true) setState(() => _visible = d['visible'] == true);
+    } catch (_) {}
+  }
+
+  Future<void> _open() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => EsusuScreen(serverUrl: widget.serverUrl, userId: widget.userId)));
+    await widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: GestureDetector(
+        onTap: _open,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0x33FFFFFF),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0x80E6C978)),
+          ),
+          child: const Text('🤝 Esusu Groups',
+              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+        ),
+      ),
+    );
+  }
+}
+
+class EsusuScreen extends StatefulWidget {
+  final String serverUrl, userId;
+  const EsusuScreen({super.key, required this.serverUrl, required this.userId});
+  @override
+  State<EsusuScreen> createState() => _EsusuScreenState();
+}
+
+class _EsusuScreenState extends State<EsusuScreen> {
+  late final _Api _api = _Api(widget.serverUrl, widget.userId);
+  _Json? _data;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    try {
+      final d = await _api.get();
+      if (!mounted) return;
+      setState(() {
+        if (d['success'] == true) { _data = d; _error = null; }
+        else { _error = '${d['message'] ?? 'Could not load your groups.'}'; }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not load your groups. Check your connection.');
+    }
+  }
+
+  Future<void> _go(Widget page) async {
+    final message = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => page));
+    await _load();
+    if (message != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Widget _tile(_Json g) {
+    final status = '${g['status']}';
+    final rounds = _list(g['rounds']);
+    final mine = rounds.where((r) => r['mine'] == true).toList();
+    final label = switch (status) {
+      'forming' => 'Waiting: ${g['joined']} of ${g['size']} joined',
+      'active' => 'Round ${g['round']} of ${g['size']}',
+      'completed' => 'Finished',
+      _ => 'Cancelled',
+    };
+    return GestureDetector(
+      onTap: () => _go(_GroupPage(api: _api, group: g)),
+      child: _box([
+        Row(children: [
+          Expanded(child: Text('🤝 ${g['name']}', maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700))),
+          const Icon(Icons.chevron_right, color: _muted),
+        ]),
+        _line('Status', label, color: status == 'forming' || status == 'active' ? _gold : _muted),
+        _line('You pay', '${_naira(_n(g['contribution']))} every ${_every['${g['frequency']}']}'),
+        if (mine.isNotEmpty) _line('Your turn', 'Round ${mine.first['n']}, ${_date(mine.first['dueAt'])}'),
+        if (_n(g['iOwe']) > 0) _line('You owe', _naira(_n(g['iOwe'])), color: _red),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = _data;
+    final groups = _list(data?['groups']);
+    final custodian = '${data?['custodianName'] ?? ''}';
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: _bar('Esusu Groups'),
+      body: SafeArea(
+        child: data == null
+            ? Center(child: _error == null
+                ? const CircularProgressIndicator(color: _green)
+                : Column(mainAxisSize: MainAxisSize.min, children: [
+                    Padding(padding: const EdgeInsets.all(16),
+                        child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70))),
+                    TextButton(onPressed: _load, child: const Text('Try again', style: TextStyle(color: _gold))),
+                  ]))
+            : RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(padding: const EdgeInsets.all(16), children: [
+                  if (custodian.isNotEmpty)
+                    Padding(padding: const EdgeInsets.only(bottom: 12),
+                        child: Text('Money held by $custodian', style: const TextStyle(color: _muted, fontSize: 13))),
+                  if (data['available'] == true) ...[
+                    _button('Start a group', () => _go(_CreatePage(api: _api, data: data))),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(foregroundColor: _gold, side: const BorderSide(color: _gold),
+                          minimumSize: const Size.fromHeight(48)),
+                      onPressed: () => _go(_JoinPage(api: _api, pinEnabled: data['pinEnabled'] == true)),
+                      child: const Text('Join with a code', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (groups.isEmpty)
+                    const Padding(padding: EdgeInsets.only(top: 32),
+                        child: Text('Save with people you trust. Everyone pays in, and each member takes a turn to receive the full amount.',
+                            textAlign: TextAlign.center, style: TextStyle(color: _muted, height: 1.5))),
+                  for (final g in groups) _tile(g),
+                ]),
+              ),
+      ),
+    );
+  }
+}
+
+class _CreatePage extends StatefulWidget {
+  final _Api api;
+  final _Json data;
+  const _CreatePage({required this.api, required this.data});
+  @override
+  State<_CreatePage> createState() => _CreatePageState();
+}
+
+class _CreatePageState extends State<_CreatePage> {
+  final _name = TextEditingController();
+  final _amount = TextEditingController();
+  int _size = 5;
+  String _frequency = 'monthly', _order = 'joined';
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _size = min(5, _maxMembers);
+  }
+
+  @override
+  void dispose() { _name.dispose(); _amount.dispose(); super.dispose(); }
+
+  int get _maxMembers => max(2, _n(widget.data['maxMembers']).toInt());
+  double get _value => double.tryParse(_amount.text) ?? 0;
+  double get _deposit => (_value * _n(widget.data['depositRounds']) * 100).round() / 100;
+
+  Future<void> _submit() async {
+    final low = _n(widget.data['minContribution']), high = _n(widget.data['maxContribution']);
+    String? problem;
+    if (_name.text.trim().isEmpty) { problem = 'Give the group a name.'; }
+    else if (_value < low || _value > high) { problem = 'Each payment must be between ${_naira(low)} and ${_naira(high)}.'; }
+    else if (_deposit > _n(widget.data['balance'])) { problem = 'You need ${_naira(_deposit)} in your wallet for the security deposit.'; }
+    else if (widget.data['pinEnabled'] != true) { problem = 'Turn on your transaction PIN in Settings first.'; }
+    setState(() => _error = problem);
+    if (problem != null) return;
+    final pin = await _askPin(context, 'Start this group?',
+        '${_naira(_deposit)} will be locked as your security deposit. You accept the group rules.');
+    if (pin == null || !mounted) return;
+    setState(() => _busy = true);
+    final rnd = Random.secure();
+    final r = await widget.api.postTwice('create', {
+      'reference': List.generate(32, (_) => rnd.nextInt(16).toRadixString(16)).join(),
+      'name': _name.text.trim(), 'contribution': _value, 'size': _size, 'frequency': _frequency,
+      'order': _order, 'deposit': _deposit, 'pin': pin,
+    });
+    if (!mounted) return;
+    if (r == null) {
+      Navigator.pop(context, 'Connection lost. Check your groups before trying again.');
+    } else if (r['success'] == true) {
+      Navigator.pop(context, 'Group created. Open it to share the invite code.');
+    } else {
+      final message = '${r['message'] ?? 'Could not create the group.'}';
+      setState(() { _busy = false; _error = message; });
+    }
+  }
+
+  Widget _chip(String label, bool on, VoidCallback tap) => ChoiceChip(
+        selected: on,
+        onSelected: _busy ? null : (_) => tap(),
+        backgroundColor: _card,
+        selectedColor: _gold,
+        showCheckmark: false,
+        label: Text(label, style: TextStyle(color: on ? Colors.black : Colors.white)),
+      );
+
+  InputDecoration _field(String label, {String? prefix, String? helper}) => InputDecoration(
+        filled: true,
+        fillColor: _card,
+        labelText: label,
+        labelStyle: const TextStyle(color: _muted),
+        prefixText: prefix,
+        prefixStyle: const TextStyle(color: Colors.white, fontSize: 18),
+        helperText: helper,
+        helperStyle: const TextStyle(color: _muted),
+        counterStyle: const TextStyle(color: _muted),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final frequencies = ((widget.data['frequencies'] as List?) ?? const []).map((e) => '$e').toList();
+    final grace = _n(widget.data['graceDays']);
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: _bar('Start a group'),
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          TextField(
+            controller: _name,
+            enabled: !_busy,
+            maxLength: 30,
+            textCapitalization: TextCapitalization.sentences,
+            style: const TextStyle(color: Colors.white),
+            decoration: _field('Group name'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _amount,
+            enabled: !_busy,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+            onChanged: (_) => setState(() => _error = null),
+            style: const TextStyle(color: Colors.white, fontSize: 18),
+            decoration: _field('Each member pays', prefix: '₦ ',
+                helper: '${_naira(_n(widget.data['minContribution']))} to ${_naira(_n(widget.data['maxContribution']))}'),
+          ),
+          const SizedBox(height: 16),
+          _heading('How often?'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final f in frequencies)
+              _chip(_freqLabel[f] ?? f, f == _frequency, () => setState(() => _frequency = f)),
+          ]),
+          const SizedBox(height: 16),
+          _heading('How many members, including you?'),
+          Row(children: [
+            IconButton(
+              tooltip: 'Fewer members',
+              onPressed: _busy || _size <= 2 ? null : () => setState(() => _size--),
+              icon: const Icon(Icons.remove_circle_outline), color: _gold, disabledColor: Colors.white24,
+            ),
+            Text('$_size', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
+            IconButton(
+              tooltip: 'More members',
+              onPressed: _busy || _size >= _maxMembers ? null : () => setState(() => _size++),
+              icon: const Icon(Icons.add_circle_outline), color: _gold, disabledColor: Colors.white24,
+            ),
+          ]),
+          const SizedBox(height: 16),
+          _heading('Who receives first?'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _chip('Order of joining', _order == 'joined', () => setState(() => _order = 'joined')),
+            _chip('Random draw', _order == 'random', () => setState(() => _order = 'random')),
+          ]),
+          const SizedBox(height: 16),
+          _rules({
+            'contribution': _value, 'size': _size, 'pot': _value * _size, 'frequency': _frequency, 'order': _order,
+            'depositPerMember': _deposit, 'graceDays': _frequency == 'daily' ? min(1, grace) : grace,
+            'feePercent': widget.data['feePercent'],
+          }),
+          if (_error != null)
+            Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: _red))),
+          _button('Create group', _submit, busy: _busy),
+        ]),
+      ),
+    );
+  }
+}
+
+class _JoinPage extends StatefulWidget {
+  final _Api api;
+  final bool pinEnabled;
+  const _JoinPage({required this.api, required this.pinEnabled});
+  @override
+  State<_JoinPage> createState() => _JoinPageState();
+}
+
+class _JoinPageState extends State<_JoinPage> {
+  final _code = TextEditingController();
+  _Json? _group;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() { _code.dispose(); super.dispose(); }
+
+  Future<void> _find() async {
+    if (_code.text.trim().length < 8) { setState(() => _error = 'Enter the 8-character code.'); return; }
+    setState(() { _busy = true; _error = null; _group = null; });
+    try {
+      final d = await widget.api.get('/preview', {'code': _code.text.trim()});
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        if (d['success'] == true) { _group = _Json.from(d['group'] as Map); }
+        else { _error = '${d['message'] ?? 'Could not find that group.'}'; }
+      });
+    } catch (_) {
+      if (mounted) setState(() { _busy = false; _error = 'Could not check the code. Check your connection.'; });
+    }
+  }
+
+  Future<void> _join() async {
+    final g = _group!;
+    if (g['isMember'] == true) { setState(() => _error = 'You are already in this group.'); return; }
+    if (!widget.pinEnabled) { setState(() => _error = 'Turn on your transaction PIN in Settings first.'); return; }
+    final pin = await _askPin(context, 'Join ${g['name']}?',
+        '${_naira(_n(g['depositPerMember']))} will be locked as your security deposit, and ${_naira(_n(g['contribution']))} will leave your wallet every ${_every['${g['frequency']}']}.');
+    if (pin == null || !mounted) return;
+    setState(() { _busy = true; _error = null; });
+    final r = await widget.api.postTwice('join', {'code': _code.text.trim(), 'pin': pin});
+    if (!mounted) return;
+    if (r == null) {
+      Navigator.pop(context, 'Connection lost. Check your groups before trying again.');
+    } else if (r['success'] == true) {
+      Navigator.pop(context, 'You joined ${g['name']}.');
+    } else {
+      final message = '${r['message'] ?? 'Could not join the group.'}';
+      setState(() { _busy = false; _error = message; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = _group;
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: _bar('Join a group'),
+      body: SafeArea(
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          TextField(
+            controller: _code,
+            enabled: !_busy,
+            maxLength: 8,
+            autocorrect: false,
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (_) => setState(() { _group = null; _error = null; }),
+            style: const TextStyle(color: Colors.white, fontSize: 20, letterSpacing: 4),
+            decoration: const InputDecoration(
+              filled: true,
+              fillColor: _card,
+              labelText: 'Invite code',
+              labelStyle: TextStyle(color: _muted, letterSpacing: 0),
+              counterStyle: TextStyle(color: _muted),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (g != null) ...[
+            _box([
+              Text('🤝 ${g['name']}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+              _line('Organiser', '${g['organiser']}'),
+              _line('Members', '${g['joined']} of ${g['size']} joined'),
+              _line('You pay', '${_naira(_n(g['contribution']))} every ${_every['${g['frequency']}']}'),
+              _line('Full amount each turn', _naira(_n(g['pot']))),
+            ]),
+            _rules(g),
+          ],
+          if (_error != null)
+            Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: _red))),
+          _button(g == null ? 'Find group' : 'Accept rules and join', g == null ? _find : _join, busy: _busy),
+        ]),
+      ),
+    );
+  }
+}
+
+class _GroupPage extends StatefulWidget {
+  final _Api api;
+  final _Json group;
+  const _GroupPage({required this.api, required this.group});
+  @override
+  State<_GroupPage> createState() => _GroupPageState();
+}
+
+class _GroupPageState extends State<_GroupPage> {
+  late _Json _g = widget.group;
+  bool _busy = false;
+
+  void _snack(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.api.get();
+      final found = _list(d['groups']).where((g) => g['id'] == _g['id']).toList();
+      if (mounted && found.isNotEmpty) setState(() => _g = found.first);
+    } catch (_) {
+      _snack('Could not refresh. Check your connection.');
+    }
+  }
+
+  Future<void> _act(String action, String title, String message, String button, String done) async {
+    if (_busy || !await _confirm(context, title, message, button) || !mounted) return;
+    setState(() => _busy = true);
+    _Json? r;
+    try { r = await widget.api.post(action, {'id': _g['id']}); } catch (_) {}
+    if (!mounted) return;
+    if (r != null && r['success'] == true && action != 'start') { Navigator.pop(context, done); return; }
+    _snack(r == null ? 'Connection lost. Refresh to see what happened.'
+        : r['success'] == true ? done : '${r['message'] ?? 'Could not complete this.'}');
+    await _load();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _invite() {
+    final code = '${_g['inviteCode']}';
+    return _box([
+      _heading('Invite code'),
+      SelectableText(code, style: const TextStyle(color: _gold, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 4)),
+      const SizedBox(height: 4),
+      Text('${_g['joined']} of ${_g['size']} members have joined.', style: const TextStyle(color: _muted, fontSize: 13)),
+      Row(children: [
+        TextButton.icon(
+          onPressed: () { Clipboard.setData(ClipboardData(text: code)); _snack('Code copied.'); },
+          icon: const Icon(Icons.copy, size: 18, color: _gold),
+          label: const Text('Copy', style: TextStyle(color: _gold)),
+        ),
+        TextButton.icon(
+          onPressed: () => Share.share('Join my Esusu group "${_g['name']}" on XamePay. '
+              'Each member pays ${_naira(_n(_g['contribution']))} every ${_every['${_g['frequency']}']}. '
+              'Open Esusu Groups, tap Join with a code, and enter $code'),
+          icon: const Icon(Icons.share, size: 18, color: _gold),
+          label: const Text('Share', style: TextStyle(color: _gold)),
+        ),
+      ]),
+    ]);
+  }
+
+  Widget _round(_Json r) {
+    final paid = r['status'] == 'paid';
+    final due = !paid && (DateTime.tryParse('${r['dueAt']}')?.isBefore(DateTime.now()) ?? false);
+    final unpaid = ((r['unpaid'] as List?) ?? const []).join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text('${r['n']}. ${r['receiver']}${r['mine'] == true ? ' (you)' : ''}',
+              style: TextStyle(color: r['mine'] == true ? _gold : Colors.white, fontSize: 14, fontWeight: FontWeight.w600))),
+          Text(paid ? '✓ ${_naira(_n(r['paidOut']))}' : _date(r['dueAt']),
+              style: TextStyle(color: paid ? _green : _muted, fontSize: 13)),
+        ]),
+        if (due)
+          Text('Waiting for payments: ${r['paidCount']} of ${_g['size']} paid', style: const TextStyle(color: _gold, fontSize: 12)),
+        if (unpaid.isNotEmpty) Text('Not paid: $unpaid', style: const TextStyle(color: _red, fontSize: 12)),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = '${_g['status']}';
+    final forming = status == 'forming', organiser = _g['isOrganiser'] == true;
+    final full = _n(_g['joined']) >= _n(_g['size']);
+    final members = _list(_g['members']), rounds = _list(_g['rounds']);
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: _bar('${_g['name']}'),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (_n(_g['iOwe']) > 0)
+              _box([Text('You owe ${_naira(_n(_g['iOwe']))}. Add money to your wallet and it will be paid automatically.',
+                  style: const TextStyle(color: _red, fontSize: 14, height: 1.4))]),
+            if (forming) _invite(),
+            _box([
+              _line('Status', switch (status) {
+                'forming' => 'Waiting for members',
+                'active' => 'Round ${_g['round']} of ${_g['size']}',
+                'completed' => 'Finished',
+                _ => 'Cancelled',
+              }),
+              _line('Each payment', '${_naira(_n(_g['contribution']))} every ${_every['${_g['frequency']}']}'),
+              _line('Full amount each turn', _naira(_n(_g['pot']))),
+              _line('Your security deposit', _naira(_n(_g['myDeposit']))),
+              _line('Organiser', '${_g['organiser']}'),
+            ]),
+            if (rounds.isEmpty)
+              _box([
+                _heading('Members'),
+                for (final m in members)
+                  Padding(padding: const EdgeInsets.only(bottom: 6),
+                      child: Text('${_g['order'] == 'random' ? '•' : '${m['turn']}.'} ${m['name']}${m['me'] == true ? ' (you)' : ''}',
+                          style: const TextStyle(color: Colors.white, fontSize: 14))),
+              ])
+            else
+              _box([_heading('Turns'), for (final r in rounds) _round(r)]),
+            _rules(_g),
+            if (forming && organiser) ...[
+              _button(full ? 'Start the group' : 'Waiting for everyone to join',
+                  full ? () => _act('start', 'Start now?',
+                      'The first payment of ${_naira(_n(_g['contribution']))} leaves every member\'s wallet now, and the first turn is paid. This cannot be undone.',
+                      'Start', 'The group has started.') : null, busy: _busy),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _busy ? null : () => _act('cancel', 'Cancel this group?',
+                    'Every member gets their security deposit back.', 'Cancel group', 'Group cancelled. Deposits returned.'),
+                child: const Text('Cancel group', style: TextStyle(color: _red)),
+              ),
+            ],
+            if (forming && !organiser)
+              TextButton(
+                onPressed: _busy ? null : () => _act('leave', 'Leave this group?',
+                    'Your security deposit goes back to your wallet.', 'Leave', 'You left the group. Your deposit is back in your wallet.'),
+                child: const Text('Leave group', style: TextStyle(color: _red)),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

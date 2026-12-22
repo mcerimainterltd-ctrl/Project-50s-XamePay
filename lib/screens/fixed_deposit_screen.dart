@@ -68,6 +68,8 @@ Future<String?> _askName(BuildContext context, String current) {
   );
 }
 
+String _days(num n) => n == 1 ? '1 day' : '$n days';
+
 class _Api {
   final String serverUrl, userId;
   const _Api(this.serverUrl, this.userId);
@@ -320,7 +322,7 @@ class _FixedDepositScreenState extends State<FixedDepositScreen> {
               style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
           Text(label, style: TextStyle(color: open ? _gold : _muted, fontSize: 13)),
         ]),
-        _row('Term', '${d['days']} days at ${_rate(d['annualRatePercent'] as num)} a year'),
+        _row('Term', '${_days(d['days'] as num)} at ${_rate(d['annualRatePercent'] as num)} a year'),
         if (open) ...[
           _row('Interest', _naira(d['interest'] as num)),
           _row('You receive', _naira(d['maturityAmount'] as num)),
@@ -433,7 +435,7 @@ class _NewDepositPageState extends State<_NewDepositPage> {
     if (problem != null) return;
 
     final pin = await _askPin(context, 'Open Fixed Deposit',
-        '${_naira(amount)} for $days days at ${_rate(rate)} a year.');
+        '${_naira(amount)} for ${_days(days)} at ${_rate(rate)} a year.');
     if (pin == null || !mounted) return;
     setState(() => _busy = true);
     final rnd = Random.secure();
@@ -515,7 +517,7 @@ class _NewDepositPageState extends State<_NewDepositPage> {
                 backgroundColor: _card,
                 selectedColor: _gold,
                 showCheckmark: false,
-                label: Text('${_products[i]['days']} days · ${_rate(_products[i]['annualRatePercent'] as num)}',
+                label: Text('${_days(_products[i]['days'] as num)} · ${_rate(_products[i]['annualRatePercent'] as num)}',
                     style: TextStyle(color: i == _pick ? Colors.black : Colors.white)),
               ),
           ]),
