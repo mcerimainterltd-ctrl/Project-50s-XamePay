@@ -234,7 +234,7 @@ class _EsusuEntryState extends State<EsusuEntry> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0x80E6C978)),
           ),
-          child: const Text('🤝 Esusu Groups',
+          child: const Text('🤝 Contribution Groups (Esusu)',
               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
         ),
       ),
@@ -311,7 +311,7 @@ class _EsusuScreenState extends State<EsusuScreen> {
     final custodian = '${data?['custodianName'] ?? ''}';
     return Scaffold(
       backgroundColor: _bg,
-      appBar: _bar('Esusu Groups'),
+      appBar: _bar('Contribution Groups (Esusu)'),
       body: SafeArea(
         child: data == null
             ? Center(child: _error == null
@@ -652,7 +652,7 @@ class _GroupPageState extends State<_GroupPage> {
         TextButton.icon(
           onPressed: () => Share.share('Join my Esusu group "${_g['name']}" on XamePay. '
               'Each member pays ${_naira(_n(_g['contribution']))} every ${_every['${_g['frequency']}']}. '
-              'Open Esusu Groups, tap Join with a code, and enter $code'),
+              'Open Contribution Groups (Esusu), tap Join with a code, and enter $code'),
           icon: const Icon(Icons.share, size: 18, color: _gold),
           label: const Text('Share', style: TextStyle(color: _gold)),
         ),
