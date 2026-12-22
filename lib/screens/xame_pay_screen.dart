@@ -9,6 +9,7 @@ import 'package:screenshot/screenshot.dart';
 import 'package:path_provider/path_provider.dart';
 import 'transaction_details_screen.dart';
 import 'app_code_change_screen.dart';
+import 'fixed_deposit_screen.dart';
 import 'dart:io';
 import '../core/services/push_service.dart';
 import '../core/services/auth_service.dart';
@@ -960,6 +961,9 @@ class _XamePayScreenState extends State<XamePayScreen>
           const SizedBox(width: 8),
           _cBtn('⋯ More', () => _tab.animateTo(4)),
         ]),
+        // XAMEPAY_FIXED_DEPOSIT_UI_V1: hidden until the server makes it visible
+        FixedDepositEntry(serverUrl: widget.serverUrl, userId: widget.userId,
+            refreshKey: '$_currency$_balance', onChanged: _loadWallet),
       ]),
       ]),
     );
