@@ -22,6 +22,52 @@ String _date(dynamic iso) {
   return d == null ? '' : DateFormat('d MMM yyyy').format(d.toLocal());
 }
 
+// XAMEPAY_FIXED_DEPOSIT_NAMES_UI_V1: quick choices; users can also type their own name.
+const _nameIdeas = {
+  'School fees': '🎓',
+  'Building project': '🏠',
+  'Rent': '🔑',
+  'Business': '💼',
+  'Emergency': '🚑',
+};
+String _titled(String name) => name.isEmpty ? '🏦 Fixed Deposit' : '${_nameIdeas[name] ?? '🏦'} $name';
+
+Future<String?> _askName(BuildContext context, String current) {
+  var name = current;
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: _card,
+      title: const Text('Name this deposit', style: TextStyle(color: Colors.white, fontSize: 17)),
+      content: TextFormField(
+        initialValue: current,
+        autofocus: true,
+        maxLength: 30,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (v) => name = v,
+        style: const TextStyle(color: Colors.white),
+        decoration: const InputDecoration(
+          filled: false,
+          hintText: 'For example, School fees',
+          hintStyle: TextStyle(color: _muted),
+          counterStyle: TextStyle(color: _muted),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
+          onPressed: () => Navigator.pop(ctx, name.trim()),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Api {
   final String serverUrl, userId;
   const _Api(this.serverUrl, this.userId);
@@ -217,6 +263,21 @@ class _FixedDepositScreenState extends State<FixedDepositScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _rename(Map<String, dynamic> d) async {
+    if (_busy) return;
+    final name = await _askName(context, '${d['name'] ?? ''}');
+    if (name == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = await _api.post('rename', {'id': d['id'], 'name': name});
+      if (r['success'] != true) _snack('${r['message'] ?? 'Could not change the name.'}');
+    } catch (_) {
+      _snack('Could not change the name. Check your connection.');
+    }
+    await _load();
+    if (mounted) setState(() => _busy = false);
+  }
+
   Widget _row(String a, String b) => Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -242,6 +303,18 @@ class _FixedDepositScreenState extends State<FixedDepositScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(_titled('${d['name'] ?? ''}'), maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _gold, fontSize: 15, fontWeight: FontWeight.w600)),
+          ),
+          if (open)
+            IconButton(
+              tooltip: 'Rename',
+              icon: const Icon(Icons.edit_outlined, color: _muted, size: 18),
+              onPressed: _busy ? null : () => _rename(d),
+            ),
+        ]),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text(_naira(d['principal'] as num),
               style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
@@ -336,6 +409,7 @@ class _NewDepositPage extends StatefulWidget {
 
 class _NewDepositPageState extends State<_NewDepositPage> {
   final _amountCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
   late final List<Map<String, dynamic>> _products = ((widget.data['products'] as List?) ?? const [])
       .map((e) => Map<String, dynamic>.from(e as Map)).toList();
   int _pick = 0;
@@ -343,7 +417,7 @@ class _NewDepositPageState extends State<_NewDepositPage> {
   String? _error;
 
   @override
-  void dispose() { _amountCtrl.dispose(); super.dispose(); }
+  void dispose() { _nameCtrl.dispose(); _amountCtrl.dispose(); super.dispose(); }
 
   double get _amount => double.tryParse(_amountCtrl.text.replaceAll(',', '')) ?? 0;
 
@@ -366,6 +440,7 @@ class _NewDepositPageState extends State<_NewDepositPage> {
     final body = {
       // The same reference is used for the retry, so the wallet can only be debited once.
       'reference': List.generate(32, (_) => rnd.nextInt(16).toRadixString(16)).join(),
+      'name': _nameCtrl.text.trim(),
       'days': days, 'annualRatePercent': rate, 'amount': amount, 'autoRenew': _renew, 'pin': pin,
     };
     Map<String, dynamic>? r;
@@ -398,6 +473,37 @@ class _NewDepositPageState extends State<_NewDepositPage> {
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Text('Wallet balance: ${_naira((widget.data['balance'] as num?) ?? 0)}',
               style: const TextStyle(color: _muted, fontSize: 13)),
+          const SizedBox(height: 16),
+          const Text('What is it for? (optional)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in _nameIdeas.entries)
+              ChoiceChip(
+                selected: _nameCtrl.text == e.key,
+                onSelected: _busy ? null : (on) => setState(() => _nameCtrl.text = on ? e.key : ''),
+                backgroundColor: _card,
+                selectedColor: _gold,
+                showCheckmark: false,
+                label: Text('${e.value} ${e.key}',
+                    style: TextStyle(color: _nameCtrl.text == e.key ? Colors.black : Colors.white)),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _nameCtrl,
+            enabled: !_busy,
+            maxLength: 30,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (_) => setState(() {}),
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+              filled: true,
+              fillColor: _card,
+              labelText: 'Or type your own name',
+              labelStyle: TextStyle(color: _muted),
+              counterStyle: TextStyle(color: _muted),
+            ),
+          ),
           const SizedBox(height: 16),
           const Text('How long?', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
