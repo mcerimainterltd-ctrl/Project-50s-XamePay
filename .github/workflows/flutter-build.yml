@@ -75,6 +75,42 @@ jobs:
           print("XamePay launchMode is singleTask")
           PY
 
+      # XAMEPAY_SHARE_WINDOW_V1
+      - name: Open shared apps in their own window
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          found = list(Path("android/app/src/main").rglob("MainActivity.kt"))
+          if len(found) != 1:
+              raise SystemExit("Expected exactly one MainActivity.kt; refusing to guess.")
+          k = found[0].read_text()
+          old = "class MainActivity : FlutterActivity()"
+          if "XAMEPAY_SHARE_WINDOW_V1" not in k:
+              if k.count(old) != 1 or k.split(old)[1].strip():
+                  raise SystemExit("MainActivity.kt is not the standard one; refusing to guess.")
+              imp = "import io.flutter.embedding.android.FlutterActivity"
+              if k.count(imp) != 1:
+                  raise SystemExit("FlutterActivity import not found once; refusing to guess.")
+              k = k.replace(imp, "import android.content.Intent\nimport android.os.Bundle\n" + imp)
+              k = k.replace(old, old + """ {
+              // XAMEPAY_SHARE_WINDOW_V1: the app chosen in the share list opens in its own window.
+              override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+                  if (intent.action == Intent.ACTION_CHOOSER) {
+                      @Suppress("DEPRECATION")
+                      val target = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                      if (target != null) {
+                          intent.putExtra(Intent.EXTRA_INTENT, Intent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                      }
+                  }
+                  super.startActivityForResult(intent, requestCode, options)
+              }
+          }""")
+              found[0].write_text(k)
+          print(k)
+          PY
+
       - name: Install XamePay launcher icons
         shell: bash
         run: |

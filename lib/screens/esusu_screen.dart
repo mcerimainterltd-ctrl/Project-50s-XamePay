@@ -170,7 +170,7 @@ Widget _rules(_Json g) {
   final fee = _n(g['feePercent']);
   final rules = [
     'You pay ${_naira(_n(g['contribution']))} every $every, for ${g['size']} rounds.',
-    'Each round, one member receives ${_naira(_n(g['pot']))}${fee > 0 ? ', less a $fee% fee' : ''}.',
+    'Each round, one member receives ${_naira(_n(g['pot']))}, including their own payment${fee > 0 ? ', less a $fee% fee' : ''}.',
     // XAMEPAY_ESUSU_TRUST_UI_V1
     switch (g['order']) {
       'random' => 'Turns are drawn at random when the group starts.',
