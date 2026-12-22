@@ -171,13 +171,21 @@ Widget _rules(_Json g) {
   final rules = [
     'You pay ${_naira(_n(g['contribution']))} every $every, for ${g['size']} rounds.',
     'Each round, one member receives ${_naira(_n(g['pot']))}${fee > 0 ? ', less a $fee% fee' : ''}.',
-    g['order'] == 'random' ? 'Turns are drawn at random when the group starts.' : 'Turns follow the order people join.',
+    // XAMEPAY_ESUSU_TRUST_UI_V1
+    switch (g['order']) {
+      'random' => 'Turns are drawn at random when the group starts.',
+      'chosen' => 'The organiser decides who receives first, and can change the turns until the group starts.',
+      _ => 'Turns follow the order people join.',
+    },
     if (_n(g['depositPerMember']) > 0)
       'You lock ${_naira(_n(g['depositPerMember']))} now as a security deposit. You get it back at the end if you pay every time.',
     'Payments leave your wallet automatically on each due date.',
     grace > 0
         ? 'If someone pays late, the payout can wait up to $grace ${grace == 1 ? 'day' : 'days'}. After that, their deposit is used.'
         : 'If someone does not pay on time, their deposit is used.',
+    if (g['refillDeposit'] == true && _n(g['depositPerMember']) > 0)
+      'If your deposit is used, it is refilled from your wallet automatically when you have enough money.',
+    'If you owe a group, you cannot join or start another one until it is paid.',
   ];
   return _box([
     _heading('How this group works'),
@@ -383,6 +391,7 @@ class _CreatePageState extends State<_CreatePage> {
   @override
   void dispose() { _name.dispose(); _amount.dispose(); super.dispose(); }
 
+  bool get _newTerms => _n(widget.data['terms']) >= 2;
   int get _maxMembers => max(2, _n(widget.data['maxMembers']).toInt());
   double get _value => double.tryParse(_amount.text) ?? 0;
   double get _deposit => (_value * _n(widget.data['depositRounds']) * 100).round() / 100;
@@ -404,7 +413,7 @@ class _CreatePageState extends State<_CreatePage> {
     final r = await widget.api.postTwice('create', {
       'reference': List.generate(32, (_) => rnd.nextInt(16).toRadixString(16)).join(),
       'name': _name.text.trim(), 'contribution': _value, 'size': _size, 'frequency': _frequency,
-      'order': _order, 'deposit': _deposit, 'pin': pin,
+      'order': _order, 'deposit': _deposit, 'pin': pin, if (_newTerms) 'terms': 2,
     });
     if (!mounted) return;
     if (r == null) {
@@ -492,12 +501,13 @@ class _CreatePageState extends State<_CreatePage> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             _chip('Order of joining', _order == 'joined', () => setState(() => _order = 'joined')),
             _chip('Random draw', _order == 'random', () => setState(() => _order = 'random')),
+            if (_newTerms) _chip('I will choose', _order == 'chosen', () => setState(() => _order = 'chosen')),
           ]),
           const SizedBox(height: 16),
           _rules({
             'contribution': _value, 'size': _size, 'pot': _value * _size, 'frequency': _frequency, 'order': _order,
             'depositPerMember': _deposit, 'graceDays': _frequency == 'daily' ? min(1, grace) : grace,
-            'feePercent': widget.data['feePercent'],
+            'feePercent': widget.data['feePercent'], 'refillDeposit': _newTerms,
           }),
           if (_error != null)
             Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: _red))),
@@ -561,7 +571,7 @@ class _JoinPageState extends State<_JoinPage> {
         '${_naira(_n(g['depositPerMember']))} will be locked as your security deposit, and ${_naira(_n(g['contribution']))} will leave your wallet every ${_every['${g['frequency']}']}.');
     if (pin == null || !mounted) return;
     setState(() { _busy = true; _error = null; });
-    final r = await widget.api.postTwice('join', {'code': _code.text.trim(), 'pin': pin});
+    final r = await widget.api.postTwice('join', {'code': _code.text.trim(), 'pin': pin, 'terms': 2});
     if (!mounted) return;
     if (r == null) {
       Navigator.pop(context, 'Connection lost. Check your groups before trying again.');
@@ -671,6 +681,26 @@ class _GroupPageState extends State<_GroupPage> {
     if (mounted) setState(() => _busy = false);
   }
 
+  // Moves one member up a turn. The server refuses if the group changed in the meantime.
+  Future<void> _moveUp(int turn) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final turns = [for (var i = 1; i <= _list(_g['members']).length; i++) i];
+    turns[turn - 1] = turn - 1;
+    turns[turn - 2] = turn;
+    _Json? r;
+    try { r = await widget.api.post('arrange', {'id': _g['id'], 'rev': _g['rev'], 'turns': turns}); } catch (_) {}
+    if (!mounted) return;
+    if (r != null && r['success'] == true) {
+      final group = _Json.from(r['group'] as Map);
+      setState(() { _g = group; _busy = false; });
+      return;
+    }
+    _snack(r == null ? 'Connection lost. Please check the turns.' : '${r['message'] ?? 'Could not change the turns.'}');
+    await _load();
+    if (mounted) setState(() => _busy = false);
+  }
+
   Widget _invite() {
     final code = '${_g['inviteCode']}';
     return _box([
@@ -723,6 +753,7 @@ class _GroupPageState extends State<_GroupPage> {
     final forming = status == 'forming', organiser = _g['isOrganiser'] == true;
     final full = _n(_g['joined']) >= _n(_g['size']);
     final members = _list(_g['members']), rounds = _list(_g['rounds']);
+    final arrange = forming && organiser && _g['order'] == 'chosen';
     return Scaffold(
       backgroundColor: _bg,
       appBar: _bar('${_g['name']}'),
@@ -748,11 +779,22 @@ class _GroupPageState extends State<_GroupPage> {
             ]),
             if (rounds.isEmpty)
               _box([
-                _heading('Members'),
+                _heading(_g['order'] == 'random' ? 'Members' : 'Members, in turn order'),
+                if (arrange)
+                  const Padding(padding: EdgeInsets.only(bottom: 6),
+                      child: Text('Tap an arrow to move someone up. Put the people you trust most first.',
+                          style: TextStyle(color: _muted, fontSize: 13))),
                 for (final m in members)
-                  Padding(padding: const EdgeInsets.only(bottom: 6),
-                      child: Text('${_g['order'] == 'random' ? '•' : '${m['turn']}.'} ${m['name']}${m['me'] == true ? ' (you)' : ''}',
-                          style: const TextStyle(color: Colors.white, fontSize: 14))),
+                  Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(children: [
+                    Expanded(child: Text('${_g['order'] == 'random' ? '•' : '${m['turn']}.'} ${m['name']}${m['me'] == true ? ' (you)' : ''}',
+                        style: const TextStyle(color: Colors.white, fontSize: 14))),
+                    if (arrange && _n(m['turn']) > 1)
+                      IconButton(
+                        tooltip: 'Move ${m['name']} up',
+                        onPressed: _busy ? null : () => _moveUp(_n(m['turn']).toInt()),
+                        icon: const Icon(Icons.arrow_upward, size: 20), color: _gold, disabledColor: Colors.white24,
+                      ),
+                  ])),
               ])
             else
               _box([_heading('Turns'), for (final r in rounds) _round(r)]),
