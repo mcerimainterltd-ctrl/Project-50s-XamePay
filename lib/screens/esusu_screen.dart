@@ -29,6 +29,14 @@ String _date(dynamic iso) {
 num _n(dynamic v) => v is num ? v : 0;
 List<_Json> _list(dynamic v) => ((v as List?) ?? const []).map((e) => _Json.from(e as Map)).toList();
 
+// XAMEPAY_INVITE_UI_V1: finds the code in a pasted invite or link; returns '' when there is none.
+String _inviteCode(String text) {
+  final link = RegExp(r'/group/([A-Za-z2-9]{8})').firstMatch(text);
+  if (link != null) return link.group(1)!.toUpperCase();
+  final word = RegExp(r'(?:^|[^A-Za-z0-9])([A-HJ-NP-Z2-9]{8})(?![A-Za-z0-9])').firstMatch(text);
+  return word?.group(1) ?? '';
+}
+
 class _Api {
   final String serverUrl, userId;
   const _Api(this.serverUrl, this.userId);
@@ -517,6 +525,18 @@ class _JoinPageState extends State<_JoinPage> {
   @override
   void dispose() { _code.dispose(); super.dispose(); }
 
+  Future<void> _paste() async {
+    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final code = _inviteCode(clip?.text ?? '');
+    setState(() {
+      _group = null;
+      _error = code.isEmpty ? 'No invite code found. Copy the invite message or the code first.' : null;
+      if (code.isNotEmpty) _code.text = code;
+    });
+    if (code.isNotEmpty) await _find();
+  }
+
   Future<void> _find() async {
     if (_code.text.trim().length < 8) { setState(() => _error = 'Enter the 8-character code.'); return; }
     setState(() { _busy = true; _error = null; _group = null; });
@@ -567,6 +587,13 @@ class _JoinPageState extends State<_JoinPage> {
             maxLength: 8,
             autocorrect: false,
             textCapitalization: TextCapitalization.characters,
+            inputFormatters: [
+              TextInputFormatter.withFunction((before, after) {
+                if (after.text.length <= 8) return after;
+                final code = _inviteCode(after.text);
+                return code.isEmpty ? after : TextEditingValue(text: code, selection: TextSelection.collapsed(offset: code.length));
+              }),
+            ],
             onChanged: (_) => setState(() { _group = null; _error = null; }),
             style: const TextStyle(color: Colors.white, fontSize: 20, letterSpacing: 4),
             decoration: const InputDecoration(
@@ -575,6 +602,14 @@ class _JoinPageState extends State<_JoinPage> {
               labelText: 'Invite code',
               labelStyle: TextStyle(color: _muted, letterSpacing: 0),
               counterStyle: TextStyle(color: _muted),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _busy ? null : _paste,
+              icon: const Icon(Icons.content_paste, size: 18, color: _gold),
+              label: const Text('Paste invite', style: TextStyle(color: _gold)),
             ),
           ),
           const SizedBox(height: 8),
@@ -651,8 +686,10 @@ class _GroupPageState extends State<_GroupPage> {
         ),
         TextButton.icon(
           onPressed: () => Share.share('Join my Esusu group "${_g['name']}" on XamePay. '
-              'Each member pays ${_naira(_n(_g['contribution']))} every ${_every['${_g['frequency']}']}. '
-              'Open Contribution Groups (Esusu), tap Join with a code, and enter $code'),
+              'Each member pays ${_naira(_n(_g['contribution']))} every ${_every['${_g['frequency']}']}.\n\n'
+              'Code: $code\n\n'
+              'Tap here to copy the code:\n${widget.api.serverUrl}/group/$code\n\n'
+              'Then open XamePay, tap Contribution Groups (Esusu), and choose Join with a code.'),
           icon: const Icon(Icons.share, size: 18, color: _gold),
           label: const Text('Share', style: TextStyle(color: _gold)),
         ),
