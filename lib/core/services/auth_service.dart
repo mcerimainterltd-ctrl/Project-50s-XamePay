@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'xamepay_push.dart';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -405,6 +406,7 @@ class AuthService {
   }
 
   Future<void> logout(String xameId) async {
+    await stopXamePayPush(); // XAMEPAY_NOTICES_UI_V1: no wallet messages on this phone after logout
     final token = await _storage.read(
       key: AppConstants.keySessionToken,
     );

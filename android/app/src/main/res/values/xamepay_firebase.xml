@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="project_id" translatable="false">xamepage</string>
+    <string name="gcm_defaultSenderId" translatable="false">821092934550</string>
+    <string name="google_app_id" translatable="false">1:821092934550:android:ea3ada45a55097a03b33b7</string>
+    <string name="google_api_key" translatable="false">AIzaSyAnK1IBdZbQfjyCYzFg94wo6bX-MKzVNpM</string>
+</resources>

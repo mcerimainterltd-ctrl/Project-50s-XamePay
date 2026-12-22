@@ -11,6 +11,7 @@ import 'transaction_details_screen.dart';
 import 'app_code_change_screen.dart';
 import 'fixed_deposit_screen.dart';
 import 'esusu_screen.dart';
+import 'notices_bell.dart';
 import 'dart:io';
 import '../core/services/push_service.dart';
 import '../core/services/auth_service.dart';
@@ -848,6 +849,7 @@ class _XamePayScreenState extends State<XamePayScreen>
             child: Container(height: 1, color: _kGold.withAlpha(110)),
           ),
           actions: [
+            NoticesBell(serverUrl: widget.serverUrl, userId: widget.userId), // XAMEPAY_NOTICES_UI_V1
             IconButton(
                 icon: const Icon(Icons.tune, color: _kGold),
                 onPressed: _showSettings),
