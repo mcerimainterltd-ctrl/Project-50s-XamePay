@@ -840,10 +840,18 @@ class _XamePayScreenState extends State<XamePayScreen>
         appBar: AppBar(
           backgroundColor: _kCard,
           elevation: 0,
-          // XAMEPAY_PROFILE_UI_V1: opens the profile page, where Log out now is
-          leading: ProfileButton(serverUrl: widget.serverUrl, userId: widget.userId,
-              accountNumber: _myVirtualAccount?['accountNumber'] ?? '', bankName: _myVirtualAccount?['bankName'] ?? '',
-              onLogout: _confirmLogout),
+          // XAMEPAY_PROFILE_UI_V1, XAMEPAY_PROFILE_BAR_V1: Log out, then the user's photo, which opens the profile page
+          leadingWidth: 100,
+          leading: Row(children: [
+            IconButton(
+              tooltip: 'Log out',
+              icon: const Icon(Icons.logout, color: Colors.white),
+              onPressed: _confirmLogout,
+            ),
+            ProfileButton(serverUrl: widget.serverUrl, userId: widget.userId,
+                accountNumber: _myVirtualAccount?['accountNumber'] ?? '', bankName: _myVirtualAccount?['bankName'] ?? '',
+                onLogout: _confirmLogout),
+          ]),
           title: Row(mainAxisSize: MainAxisSize.min, children: [
             Text(_ri.flag, style: const TextStyle(fontSize: 18)),
             const SizedBox(width: 6),
