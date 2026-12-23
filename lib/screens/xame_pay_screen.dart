@@ -11,6 +11,7 @@ import 'transaction_details_screen.dart';
 import 'app_code_change_screen.dart';
 import 'fixed_deposit_screen.dart';
 import 'esusu_screen.dart';
+import 'investors_screen.dart';
 import 'notices_bell.dart';
 import 'dart:io';
 import '../core/services/push_service.dart';
@@ -970,6 +971,8 @@ class _XamePayScreenState extends State<XamePayScreen>
         // XAMEPAY_ESUSU_UI_V1: hidden until the server makes it visible
         EsusuEntry(serverUrl: widget.serverUrl, userId: widget.userId,
             refreshKey: '$_currency$_balance', onChanged: _loadWallet),
+        // XAMEPAY_INVESTORS_UI_V1: hidden until the server makes it visible
+        InvestorsEntry(serverUrl: widget.serverUrl, userId: widget.userId, refreshKey: '$_currency$_balance'),
       ]),
       ]),
     );
