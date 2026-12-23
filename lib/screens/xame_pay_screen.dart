@@ -12,6 +12,7 @@ import 'app_code_change_screen.dart';
 import 'fixed_deposit_screen.dart';
 import 'esusu_screen.dart';
 import 'investors_screen.dart';
+import 'profile_screen.dart';
 import 'notices_bell.dart';
 import 'dart:io';
 import '../core/services/push_service.dart';
@@ -839,11 +840,10 @@ class _XamePayScreenState extends State<XamePayScreen>
         appBar: AppBar(
           backgroundColor: _kCard,
           elevation: 0,
-          leading: IconButton(
-            tooltip: 'Log out',
-            icon: const Icon(Icons.logout, color: Colors.white),
-            onPressed: _confirmLogout,
-          ),
+          // XAMEPAY_PROFILE_UI_V1: opens the profile page, where Log out now is
+          leading: ProfileButton(serverUrl: widget.serverUrl, userId: widget.userId,
+              accountNumber: _myVirtualAccount?['accountNumber'] ?? '', bankName: _myVirtualAccount?['bankName'] ?? '',
+              onLogout: _confirmLogout),
           title: Row(mainAxisSize: MainAxisSize.min, children: [
             Text(_ri.flag, style: const TextStyle(fontSize: 18)),
             const SizedBox(width: 6),
