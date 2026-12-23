@@ -511,11 +511,18 @@ class _XamePayScreenState extends State<XamePayScreen>
   late TabController _tab;
   StreamSubscription? _walletSub;
   StreamSubscription? _walletDebitSub;
+  // XAMEPAY_CARD_ROW_V1: which of Save, Esusu and Invest are shown, and a count that makes them ask the server again
+  final Map<String, bool> _shown = {};
+  int _returns = 0;
+  late final AppLifecycleListener _onReturn;
+  void _setShown(String k, bool v) { if (mounted && _shown[k] != v) setState(() => _shown[k] = v); }
+  bool _isShown(String k) => _shown[k] == true;
 
   @override
   void initState() {
     super.initState();
     _tab = TabController(length: 5, vsync: this);
+    _onReturn = AppLifecycleListener(onResume: () { if (mounted) setState(() => _returns++); });
     _tab.addListener(() {
       if (!_tab.indexIsChanging) return;
       final idx = _tab.index;
@@ -566,7 +573,7 @@ class _XamePayScreenState extends State<XamePayScreen>
     });
   }
 
-  @override void dispose() { _walletDebitSub?.cancel(); _walletSub?.cancel(); _tab.dispose(); super.dispose(); }
+  @override void dispose() { _onReturn.dispose(); _walletDebitSub?.cancel(); _walletSub?.cancel(); _tab.dispose(); super.dispose(); }
 
   Future<void> _loadPrefs() async {
     final p = await SharedPreferences.getInstance();
@@ -965,14 +972,20 @@ class _XamePayScreenState extends State<XamePayScreen>
           const SizedBox(width: 8),
           _cBtn('⋯ More', () => _tab.animateTo(4)),
         ]),
-        // XAMEPAY_FIXED_DEPOSIT_UI_V1: hidden until the server makes it visible
-        FixedDepositEntry(serverUrl: widget.serverUrl, userId: widget.userId,
-            refreshKey: '$_currency$_balance', onChanged: _loadWallet),
-        // XAMEPAY_ESUSU_UI_V1: hidden until the server makes it visible
-        EsusuEntry(serverUrl: widget.serverUrl, userId: widget.userId,
-            refreshKey: '$_currency$_balance', onChanged: _loadWallet),
-        // XAMEPAY_INVESTORS_UI_V1: hidden until the server makes it visible
-        InvestorsEntry(serverUrl: widget.serverUrl, userId: widget.userId, refreshKey: '$_currency$_balance'),
+        // XAMEPAY_FIXED_DEPOSIT_UI_V1, XAMEPAY_ESUSU_UI_V1, XAMEPAY_INVESTORS_UI_V1: each is hidden until the server makes it visible
+        Padding(
+          padding: EdgeInsets.only(top: _shown.containsValue(true) ? 8 : 0),
+          child: Row(children: [
+            FixedDepositEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('save', v),
+                refreshKey: '$_currency$_balance|$_returns', onChanged: _loadWallet),
+            SizedBox(width: _isShown('save') && (_isShown('esusu') || _isShown('invest')) ? 8 : 0),
+            EsusuEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('esusu', v),
+                refreshKey: '$_currency$_balance|$_returns', onChanged: _loadWallet),
+            SizedBox(width: _isShown('esusu') && _isShown('invest') ? 8 : 0),
+            InvestorsEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('invest', v),
+                refreshKey: '$_currency$_balance|$_returns'),
+          ]),
+        ),
       ]),
       ]),
     );
@@ -2254,13 +2267,13 @@ class _BankTransferSheetState extends State<_BankTransferSheet> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_account!["bank_name"]?.toString() ?? "Bank",
                       style: const TextStyle(color: Colors.white,
                           fontWeight: FontWeight.w700, fontSize: 15)),
                   const Text('Virtual Account',
                       style: TextStyle(color: _kMuted, fontSize: 11)),
-                ]),
+                ])),
               ]),
             ),
             const SizedBox(height: 16),

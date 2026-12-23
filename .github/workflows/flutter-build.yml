@@ -319,9 +319,23 @@ jobs:
           }
           GRADLE
 
+      - name: Try again when a download is refused
+        # XAMEPAY_BUILD_RETRY_V1: waits 5 minutes, then 10. A fault in the code still fails at once.
+        run: |
+          cat > "$RUNNER_TEMP/retry.sh" <<'RETRY'
+          set -o pipefail
+          for pause in 300 600 0; do
+            "$@" 2>&1 | tee "$RUNNER_TEMP/build.log" && exit 0
+            grep -qE 'status code (429|5[0-9][0-9])|Too Many Requests|error while downloading artifacts' "$RUNNER_TEMP/build.log" || exit 1
+            [ "$pause" = 0 ] && exit 1
+            echo "A download was refused. Trying again in $((pause / 60)) minutes."
+            sleep "$pause"
+          done
+          RETRY
+
       - name: Build release APK
         run: |
-          flutter build apk \
+          bash "$RUNNER_TEMP/retry.sh" flutter build apk \
             --release \
             --obfuscate \
             --split-debug-info=build/debug-info
@@ -329,7 +343,7 @@ jobs:
       - name: Build release AAB (Play Store)
         run: |
           find build/app/outputs/flutter-apk -name "*.apk" ! -name "app-release.apk" -delete 2>/dev/null || true
-          flutter build appbundle \
+          bash "$RUNNER_TEMP/retry.sh" flutter build appbundle \
             --release \
             --obfuscate \
             --split-debug-info=build/debug-info

@@ -244,11 +244,12 @@ Widget _rules(_Json g) {
 }
 
 // Button on the wallet card. Draws nothing unless the server says this user can see Esusu.
-class EsusuEntry extends StatefulWidget {
+class EsusuEntry extends StatefulWidget { // XAMEPAY_CARD_ROW_V1: must sit directly in a Row
   final String serverUrl, userId, refreshKey;
+  final ValueChanged<bool> onVisible;
   final Future<void> Function() onChanged;
   const EsusuEntry({super.key, required this.serverUrl, required this.userId,
-      required this.refreshKey, required this.onChanged});
+      required this.refreshKey, required this.onChanged, required this.onVisible});
   @override
   State<EsusuEntry> createState() => _EsusuEntryState();
 }
@@ -269,7 +270,10 @@ class _EsusuEntryState extends State<EsusuEntry> {
     if (widget.userId.isEmpty) return;
     try {
       final d = await _Api(widget.serverUrl, widget.userId).get();
-      if (mounted && d['success'] == true) setState(() => _visible = d['visible'] == true);
+      if (mounted && d['success'] == true) {
+        setState(() => _visible = d['visible'] == true);
+        widget.onVisible(_visible);
+      }
     } catch (_) {}
   }
 
@@ -282,8 +286,7 @@ class _EsusuEntryState extends State<EsusuEntry> {
   @override
   Widget build(BuildContext context) {
     if (!_visible) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
+    return Expanded(
       child: GestureDetector(
         onTap: _open,
         child: Container(
@@ -295,7 +298,7 @@ class _EsusuEntryState extends State<EsusuEntry> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0x80E6C978)),
           ),
-          child: const Text('🤝 Contribution Groups (Esusu)',
+          child: const Text('🤝 Esusu', maxLines: 1,
               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
         ),
       ),

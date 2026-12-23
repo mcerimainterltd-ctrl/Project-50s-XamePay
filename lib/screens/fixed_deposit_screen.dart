@@ -135,11 +135,12 @@ Future<String?> _askPin(BuildContext context, String title, String message) {
 }
 
 // Button on the wallet card. Draws nothing unless the server says this user can see Fixed Deposit.
-class FixedDepositEntry extends StatefulWidget {
+class FixedDepositEntry extends StatefulWidget { // XAMEPAY_CARD_ROW_V1: must sit directly in a Row
   final String serverUrl, userId, refreshKey;
+  final ValueChanged<bool> onVisible;
   final Future<void> Function() onChanged;
   const FixedDepositEntry({super.key, required this.serverUrl, required this.userId,
-      required this.refreshKey, required this.onChanged});
+      required this.refreshKey, required this.onChanged, required this.onVisible});
   @override
   State<FixedDepositEntry> createState() => _FixedDepositEntryState();
 }
@@ -160,7 +161,10 @@ class _FixedDepositEntryState extends State<FixedDepositEntry> {
     if (widget.userId.isEmpty) return;
     try {
       final d = await _Api(widget.serverUrl, widget.userId).load();
-      if (mounted && d['success'] == true) setState(() => _visible = d['visible'] == true);
+      if (mounted && d['success'] == true) {
+        setState(() => _visible = d['visible'] == true);
+        widget.onVisible(_visible);
+      }
     } catch (_) {}
   }
 
@@ -173,8 +177,7 @@ class _FixedDepositEntryState extends State<FixedDepositEntry> {
   @override
   Widget build(BuildContext context) {
     if (!_visible) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
+    return Expanded(
       child: GestureDetector(
         onTap: _open,
         child: Container(
@@ -186,7 +189,7 @@ class _FixedDepositEntryState extends State<FixedDepositEntry> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0x80E6C978)),
           ),
-          child: const Text('🏦 Fixed Deposit',
+          child: const Text('🏦 Save', maxLines: 1,
               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
         ),
       ),

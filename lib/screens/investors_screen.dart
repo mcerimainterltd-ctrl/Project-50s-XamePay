@@ -86,9 +86,10 @@ Widget _line(String a, String b, {Color color = Colors.white}) => Padding(
     );
 
 // Button on the wallet card. Draws nothing unless the server says this user can see the section.
-class InvestorsEntry extends StatefulWidget {
+class InvestorsEntry extends StatefulWidget { // XAMEPAY_CARD_ROW_V1: must sit directly in a Row
   final String serverUrl, userId, refreshKey;
-  const InvestorsEntry({super.key, required this.serverUrl, required this.userId, required this.refreshKey});
+  final ValueChanged<bool> onVisible;
+  const InvestorsEntry({super.key, required this.serverUrl, required this.userId, required this.refreshKey, required this.onVisible});
   @override
   State<InvestorsEntry> createState() => _InvestorsEntryState();
 }
@@ -109,15 +110,17 @@ class _InvestorsEntryState extends State<InvestorsEntry> {
     if (widget.userId.isEmpty) return;
     try {
       final d = await _Api(widget.serverUrl, widget.userId).list();
-      if (mounted && d['success'] == true) setState(() => _visible = d['visible'] == true);
+      if (mounted && d['success'] == true) {
+        setState(() => _visible = d['visible'] == true);
+        widget.onVisible(_visible);
+      }
     } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
     if (!_visible) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
+    return Expanded(
       child: GestureDetector(
         onTap: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => InvestorsScreen(serverUrl: widget.serverUrl, userId: widget.userId))),
@@ -130,7 +133,7 @@ class _InvestorsEntryState extends State<InvestorsEntry> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0x80E6C978)),
           ),
-          child: const Text('📈 Become an Investor',
+          child: const Text('📈 Invest', maxLines: 1,
               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
         ),
       ),
