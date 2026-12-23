@@ -27,6 +27,7 @@ String _date(dynamic iso) {
 }
 // XAMEPAY_INVEST_TERMS_UI_V1
 String _pct(num v) => NumberFormat('0.##', 'en_US').format(v);
+// XAMEPAY_INVEST_WORDS_V1 XAMEPAY_INVEST_LABEL_V1
 // XAMEPAY_INVEST_GROW_UI_V1: with 'grow', each year's interest joins the investment and earns the next year
 num _grown(num amount, num monthlyRate, num years) => amount * pow(1 + monthlyRate * 12 / 100, years);
 String _payoutText(String p) => p == 'grow' ? 'Added to the investment' : 'Paid into the wallet';
@@ -129,7 +130,7 @@ class _InvestorsEntryState extends State<InvestorsEntry> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0x80E6C978)),
           ),
-          child: const Text('📈 Investor Opportunities',
+          child: const Text('📈 Become an Investor',
               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
         ),
       ),
@@ -182,7 +183,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
           Text(_s(x['summary']), style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4)),
           _line('Offered by', _s(x['provider'])),
           if (_n(x['monthlyRate']) > 0) _line('Interest', '${_pct(_n(x['monthlyRate']))}% a month', color: _gold),
-          _line('Risk', _s(x['risk']), color: _riskColor(_s(x['risk']))),
+          if (_s(x['agreement']).isEmpty) _line('Risk', _s(x['risk']), color: _riskColor(_s(x['risk']))),
           if (_n(x['myAmount']) > 0) _line('You are interested in', _naira(_n(x['myAmount'])), color: _gold),
         ]),
       );
@@ -194,7 +195,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
     final partner = _s(data?['partnerName']), number = _s(data?['partnerSecNumber']);
     return Scaffold(
       backgroundColor: _bg,
-      appBar: _bar('Investor Opportunities'),
+      appBar: _bar('Become an Investor'),
       body: SafeArea(
         child: data == null
             ? Center(child: _error == null
@@ -212,7 +213,7 @@ class _InvestorsScreenState extends State<InvestorsScreen> {
                         child: Text('With $partner${number.isEmpty ? '' : ' (SEC registration $number)'}',
                             style: const TextStyle(color: _muted, fontSize: 13))),
                   const Padding(padding: EdgeInsets.only(bottom: 12),
-                      child: Text('Investments can lose money. This page is information, not advice. No money is taken here.',
+                      child: Text('Please read the details and risks before you invest.',
                           style: TextStyle(color: _gold, fontSize: 13, height: 1.4))),
                   if (items.isEmpty)
                     const Padding(padding: EdgeInsets.only(top: 32),
@@ -291,7 +292,9 @@ class _DetailPageState extends State<_DetailPage> {
     });
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(remove ? 'Your interest has been removed.' : 'Thank you. We have noted your interest.')));
+          content: Text(remove
+              ? (_hasAgreement ? 'Your application has been cancelled.' : 'Your interest has been removed.')
+              : (_hasAgreement ? 'Thank you. The company will contact you to confirm.' : 'Thank you. We have noted your interest.'))));
     }
   }
 
@@ -310,9 +313,8 @@ class _DetailPageState extends State<_DetailPage> {
           const SizedBox(height: 12),
           _box([
             _line('Offered by', _s(x['provider'])),
-            _line('SEC registration', _s(x['secNumber']).isEmpty ? 'Not provided' : _s(x['secNumber']),
-                color: _s(x['secNumber']).isEmpty ? _red : Colors.white),
-            _line('Risk', risk, color: _riskColor(risk)),
+            _line('SEC registration', _s(x['secNumber']).isEmpty ? 'Not yet registered' : _s(x['secNumber'])),
+            if (!_hasAgreement) _line('Risk', risk, color: _riskColor(risk)),
             if (_s(x['returns']).isNotEmpty) _line('What it may pay', _s(x['returns'])),
             if (_s(x['duration']).isNotEmpty) _line('Money tied up for', _s(x['duration'])),
             if (rate > 0) _line('Interest', '${_pct(rate)}% a month (${_pct(rate * 12)}% a year)', color: _gold),
@@ -324,7 +326,7 @@ class _DetailPageState extends State<_DetailPage> {
             if (x['closesAt'] != null) _line('Closes', _date(x['closesAt'])),
           ]),
           _box([
-            _heading('What could go wrong'),
+            _heading(_hasAgreement ? 'Understand the risk' : 'What could go wrong'),
             Text(_s(x['riskNote']), style: const TextStyle(color: _gold, fontSize: 14, height: 1.5)),
           ]),
           _box([
@@ -332,7 +334,7 @@ class _DetailPageState extends State<_DetailPage> {
             Text(_s(x['details']), style: const TextStyle(color: Colors.white70, fontSize: 14, height: 1.5)),
           ]),
           _box([
-            _heading(_mine > 0 ? 'You are interested in ${_naira(_mine)}' : _hasAgreement ? 'Choose your investment' : 'Are you interested?'),
+            _heading(_mine > 0 ? '${_hasAgreement ? 'You applied to invest' : 'You are interested in'} ${_naira(_mine)}' : _hasAgreement ? 'Choose your investment' : 'Are you interested?'),
             if (_accepted != null) ...[
               Text('For ${_yearsText(_n(_accepted!['years']))} at ${_pct(_n(_accepted!['monthlyRate']))}% a month. '
                   'You accepted the agreement on ${_date(_accepted!['acceptedAt'])}.',
@@ -410,12 +412,12 @@ class _DetailPageState extends State<_DetailPage> {
               onPressed: _busy ? null : () => _send(),
               child: _busy
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                  : Text(_hasAgreement ? 'Read the agreement' : _mine > 0 ? 'Update my interest' : 'I\'m interested', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  : Text(_hasAgreement ? (_mine > 0 ? 'Change my application' : 'Continue') : _mine > 0 ? 'Update my interest' : 'I\'m interested', style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
             if (_mine > 0)
               Center(child: TextButton(
                 onPressed: _busy ? null : () => _send(remove: true),
-                child: const Text('Remove my interest', style: TextStyle(color: _red)),
+                child: Text(_hasAgreement ? 'Cancel my application' : 'Remove my interest', style: const TextStyle(color: _red)),
               )),
           ]),
         ]),
@@ -474,7 +476,7 @@ class _AgreementPageState extends State<_AgreementPage> {
               style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black,
                   disabledBackgroundColor: _card, disabledForegroundColor: _muted, minimumSize: const Size.fromHeight(48)),
               onPressed: _read ? () => Navigator.of(context).pop(true) : null,
-              child: const Text('Accept', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: const Text('Accept and apply', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ],
         ]),
