@@ -185,7 +185,7 @@ class _KoloScreenState extends State<KoloScreen> {
     final fee = _n(data?['feePercent']);
     return Scaffold(
       backgroundColor: _bg,
-      appBar: _bar('Kolo · My Savings'),
+      appBar: _bar('Kolo · My Piggy Bank'),
       floatingActionButton: data == null ? null : FloatingActionButton.extended(
         backgroundColor: _gold, foregroundColor: Colors.black, onPressed: _openCreate,
         icon: const Icon(Icons.add), label: const Text('New Kolo')),
