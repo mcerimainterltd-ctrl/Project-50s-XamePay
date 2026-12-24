@@ -13,6 +13,7 @@ import 'fixed_deposit_screen.dart';
 import 'esusu_screen.dart';
 import 'investors_screen.dart';
 import 'profile_screen.dart';
+import 'kolo_screen.dart';
 import 'notices_bell.dart';
 import 'dart:io';
 import '../core/services/push_service.dart';
@@ -986,11 +987,14 @@ class _XamePayScreenState extends State<XamePayScreen>
           child: Row(children: [
             FixedDepositEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('save', v),
                 refreshKey: '$_currency$_balance|$_returns', onChanged: _loadWallet),
-            SizedBox(width: _isShown('save') && (_isShown('esusu') || _isShown('invest')) ? 8 : 0),
+            SizedBox(width: _isShown('save') && (_isShown('esusu') || _isShown('invest') || _isShown('kolo')) ? 8 : 0),
             EsusuEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('esusu', v),
                 refreshKey: '$_currency$_balance|$_returns', onChanged: _loadWallet),
-            SizedBox(width: _isShown('esusu') && _isShown('invest') ? 8 : 0),
+            SizedBox(width: _isShown('esusu') && (_isShown('invest') || _isShown('kolo')) ? 8 : 0),
             InvestorsEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('invest', v),
+                refreshKey: '$_currency$_balance|$_returns'),
+            SizedBox(width: _isShown('invest') && _isShown('kolo') ? 8 : 0),
+            KoloEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('kolo', v),
                 refreshKey: '$_currency$_balance|$_returns'),
           ]),
         ),
