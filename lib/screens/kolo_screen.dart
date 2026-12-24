@@ -223,18 +223,19 @@ class _CreateKolo extends StatefulWidget {
 class _CreateKoloState extends State<_CreateKolo> {
   final _name = TextEditingController();
   final _target = TextEditingController();
-  final _sweep = TextEditingController();
+  final _min = TextEditingController();
+  final _max = TextEditingController();
   String _mode = 'anytime';
   String _cadence = 'manual';
   DateTime? _date;
   bool _busy = false;
   String? _error;
 
-  num get _min => _n(widget.settings['minSweep']);
-  num get _max => _n(widget.settings['maxSweep']);
+  num get _pMin => _n(widget.settings['minSweep']);
+  num get _pMax => _n(widget.settings['maxSweep']);
 
   @override
-  void dispose() { _name.dispose(); _target.dispose(); _sweep.dispose(); super.dispose(); }
+  void dispose() { _name.dispose(); _target.dispose(); _min.dispose(); _max.dispose(); super.dispose(); }
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
@@ -245,17 +246,18 @@ class _CreateKoloState extends State<_CreateKolo> {
 
   Future<void> _create() async {
     if (_mode == 'date' && _date == null) { setState(() => _error = 'Choose the date to unlock your savings.'); return; }
-    if (_mode == 'target' && (double.tryParse(_target.text) ?? 0) < _min) { setState(() => _error = 'Enter a target of ${_naira(_min)} or more.'); return; }
+    if (_mode == 'target' && (double.tryParse(_target.text) ?? 0) < _pMin) { setState(() => _error = 'Enter a target of ${_naira(_pMin)} or more.'); return; }
     if (_cadence != 'manual') {
-      final a = double.tryParse(_sweep.text) ?? 0;
-      if (a < _min || a > _max) { setState(() => _error = 'Auto-save must be between ${_naira(_min)} and ${_naira(_max)}.'); return; }
+      final mn = double.tryParse(_min.text) ?? 0, mx = double.tryParse(_max.text) ?? 0;
+      if (mn < _pMin || mn > _pMax) { setState(() => _error = 'Smallest save must be between ${_naira(_pMin)} and ${_naira(_pMax)}.'); return; }
+      if (mx < mn || mx > _pMax) { setState(() => _error = 'Most to take must be between ${_naira(mn)} and ${_naira(_pMax)}.'); return; }
     }
     FocusScope.of(context).unfocus();
     setState(() { _busy = true; _error = null; });
     final body = <String, dynamic>{'name': _name.text.trim().isEmpty ? 'My Kolo' : _name.text.trim(), 'mode': _mode, 'cadence': _cadence};
     if (_mode == 'date') body['targetDate'] = _date!.toUtc().toIso8601String();
     if (_mode == 'target') body['targetAmount'] = double.tryParse(_target.text) ?? 0;
-    if (_cadence != 'manual') body['sweepAmount'] = double.tryParse(_sweep.text) ?? 0;
+    if (_cadence != 'manual') { body['minSweep'] = double.tryParse(_min.text) ?? 0; body['maxSweep'] = double.tryParse(_max.text) ?? 0; }
     _Json? r;
     try { r = await widget.api.post('create', body); } catch (_) {}
     if (!mounted) return;
@@ -303,11 +305,15 @@ class _CreateKoloState extends State<_CreateKolo> {
           _chips(_cadence, const [['manual', 'Myself'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month']], (v) => setState(() => _cadence = v)),
           if (_cadence != 'manual') ...[
             Padding(padding: const EdgeInsets.only(top: 12), child: TextField(
-                controller: _sweep, enabled: !_busy, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                controller: _min, enabled: !_busy, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                style: const TextStyle(color: Colors.white, fontSize: 16), decoration: _dec('Amount each time', prefix: '₦ '))),
+                style: const TextStyle(color: Colors.white, fontSize: 16), decoration: _dec('Smallest to save each time', prefix: '₦ '))),
+            Padding(padding: const EdgeInsets.only(top: 12), child: TextField(
+                controller: _max, enabled: !_busy, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                style: const TextStyle(color: Colors.white, fontSize: 16), decoration: _dec('Most to take from wallet', prefix: '₦ '))),
             Padding(padding: const EdgeInsets.only(top: 6),
-                child: Text('Between ${_naira(_min)} and ${_naira(_max)}. Taken from your wallet automatically.', style: const TextStyle(color: _muted, fontSize: 12))),
+                child: Text('Each auto-save takes up to your “Most”, never less than your “Smallest”, and waits if your wallet is below it. Allowed range: ${_naira(_pMin)}–${_naira(_pMax)}.', style: const TextStyle(color: _muted, fontSize: 12))),
           ],
         ]),
         Padding(padding: const EdgeInsets.only(bottom: 12),
@@ -392,6 +398,49 @@ class _KoloDetailState extends State<_KoloDetail> {
     else { setState(() => _error = r == null ? 'Connection lost. Please try again.' : _s(r['message'] ?? 'Could not cash out.')); }
   }
 
+  Future<void> _editKolo() async {
+    final k = _k;
+    final auto = _s(k['cadence']) != 'manual';
+    final name = TextEditingController(text: _s(k['name']));
+    final mn = TextEditingController(text: _n(k['minSweep']) > 0 ? '${_n(k['minSweep'])}' : '');
+    final mx = TextEditingController(text: _n(k['maxSweep']) > 0 ? '${_n(k['maxSweep'])}' : '');
+    final pMin = _n(widget.settings['minSweep']), pMax = _n(widget.settings['maxSweep']);
+    InputDecoration dec(String l, {String? p}) => InputDecoration(labelText: l, labelStyle: const TextStyle(color: _muted), counterText: '',
+        prefixText: p, prefixStyle: const TextStyle(color: Colors.white));
+    final nums = [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))];
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: _card,
+      title: const Text('Edit savings', style: TextStyle(color: Colors.white, fontSize: 17)),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, maxLength: 30, style: const TextStyle(color: Colors.white), decoration: dec('Name')),
+        if (auto) ...[
+          TextField(controller: mn, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: nums,
+              style: const TextStyle(color: Colors.white), decoration: dec('Smallest to save', p: '₦ ')),
+          TextField(controller: mx, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: nums,
+              style: const TextStyle(color: Colors.white), decoration: dec('Most to take from wallet', p: '₦ ')),
+          Padding(padding: const EdgeInsets.only(top: 8),
+              child: Text('Allowed range: ${_naira(pMin)}–${_naira(pMax)}.', style: const TextStyle(color: _muted, fontSize: 12))),
+        ],
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
+        ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
+            onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+      ],
+    ));
+    final body = <String, dynamic>{'id': _k['id'], 'name': name.text.trim()};
+    if (auto) { body['minSweep'] = double.tryParse(mn.text) ?? 0; body['maxSweep'] = double.tryParse(mx.text) ?? 0; }
+    name.dispose(); mn.dispose(); mx.dispose();
+    if (ok != true || !mounted) return;
+    setState(() { _busy = true; _error = null; });
+    _Json? r;
+    try { r = await widget.api.post('update', body); } catch (_) {}
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (r != null && r['success'] == true) { _say('Saved.'); await _refresh(); }
+    else { setState(() => _error = r == null ? 'Connection lost. Please try again.' : _s(r['message'] ?? 'Could not update this savings.')); }
+  }
+
   @override
   Widget build(BuildContext context) {
     final k = _k, mode = _s(k['mode']), typed = double.tryParse(_amount.text) ?? 0;
@@ -407,11 +456,18 @@ class _KoloDetailState extends State<_KoloDetail> {
           const SizedBox(height: 12),
           _line('Rule', _modeLabel(mode)),
           _line('Saving', _cadenceLabel(_s(k['cadence']))),
+          if (_s(k['cadence']) != 'manual') _line('Auto-save', '${_naira(_n(k['minSweep']))} – ${_naira(_n(k['maxSweep']))}'),
           if (mode == 'date' && k['targetDate'] != null) _line('Unlocks', _date(k['targetDate'])),
           if (mode == 'target' && _n(k['targetAmount']) > 0) _line('Target', _naira(_n(k['targetAmount']))),
           _line('Saved so far', _naira(_n(k['totalSaved']))),
           _line('Fees so far', _naira(_n(k['totalFees']))),
           if (matured) _line('Status', 'Ready to withdraw', color: _green),
+          const SizedBox(height: 10),
+          Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: _gold, padding: EdgeInsets.zero),
+            icon: const Icon(Icons.edit, size: 16),
+            onPressed: _busy ? null : _editKolo,
+            label: Text(_s(k['cadence']) == 'manual' ? 'Edit name' : 'Edit name & limits'))),
         ]),
         _box([
           const Text('Add money', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
