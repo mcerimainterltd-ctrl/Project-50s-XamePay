@@ -301,8 +301,10 @@ class _CreateKoloState extends State<_CreateKolo> {
         ]),
         _box([
           const Text('How often do you want to save?', style: TextStyle(color: Colors.white, fontSize: 14)),
+          const Padding(padding: EdgeInsets.only(top: 4),
+              child: Text('“Auto” options pull from your wallet on schedule — pick one to set your Min and Max. “Add it myself” means you top it up by hand.', style: TextStyle(color: _muted, fontSize: 12))),
           const SizedBox(height: 8),
-          _chips(_cadence, const [['manual', 'Myself'], ['daily', 'Every day'], ['weekly', 'Every week'], ['monthly', 'Every month']], (v) => setState(() => _cadence = v)),
+          _chips(_cadence, const [['manual', 'Add it myself'], ['daily', 'Auto · every day'], ['weekly', 'Auto · every week'], ['monthly', 'Auto · every month']], (v) => setState(() => _cadence = v)),
           if (_cadence != 'manual') ...[
             Padding(padding: const EdgeInsets.only(top: 12), child: TextField(
                 controller: _min, enabled: !_busy, keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -441,6 +443,28 @@ class _KoloDetailState extends State<_KoloDetail> {
     else { setState(() => _error = r == null ? 'Connection lost. Please try again.' : _s(r['message'] ?? 'Could not update this savings.')); }
   }
 
+  Future<void> _deleteKolo() async {
+    if (_n(_k['balance']) > 0) { _say('This Kolo still has money. Cash it out first.'); return; }
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: _card,
+      title: const Text('Delete this Kolo?', style: TextStyle(color: Colors.white, fontSize: 17)),
+      content: Text('“${_s(_k['name'])}” will be removed. This cannot be undone.', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
+        ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _red, foregroundColor: Colors.black),
+            onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+      ],
+    ));
+    if (ok != true || !mounted) return;
+    setState(() { _busy = true; _error = null; });
+    _Json? r;
+    try { r = await widget.api.post('delete', {'id': _k['id']}); } catch (_) {}
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (r != null && r['success'] == true) { _say('Deleted.'); Navigator.of(context).pop(); }
+    else { setState(() => _error = r == null ? 'Connection lost. Please try again.' : _s(r['message'] ?? 'Could not delete this savings.')); }
+  }
+
   @override
   Widget build(BuildContext context) {
     final k = _k, mode = _s(k['mode']), typed = double.tryParse(_amount.text) ?? 0;
@@ -503,6 +527,12 @@ class _KoloDetailState extends State<_KoloDetail> {
         if (!canWithdraw) Padding(padding: const EdgeInsets.only(top: 8),
             child: Text(mode == 'date' ? 'Locked until ${_date(k['targetDate'])}.' : 'Locked until you reach ${_naira(_n(k['targetAmount']))}.',
                 textAlign: TextAlign.center, style: const TextStyle(color: _muted, fontSize: 12))),
+        const SizedBox(height: 10),
+        Center(child: TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: _red),
+          icon: const Icon(Icons.delete_outline, size: 18),
+          onPressed: _busy ? null : _deleteKolo,
+          label: const Text('Delete this Kolo'))),
       ])),
     );
   }
