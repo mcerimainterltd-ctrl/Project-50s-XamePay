@@ -13,6 +13,9 @@ final socketServiceProvider = Provider<SocketService>((ref) {
   return service;
 });
 
+// XAMEPAY_REQUESTS_UI_V1: goes up when a money request arrives, so the bell looks for it at once.
+final ValueNotifier<int> payRequestPing = ValueNotifier<int>(0);
+
 enum SocketState {
   disconnected,
   connecting,
@@ -153,6 +156,7 @@ class SocketService {
         );
       });
 
+      socket.on('xamepay_request', (_) { if (!_disposed) payRequestPing.value++; });
       socket.on('wallet:receive', (dynamic data) {
         if (_disposed || data is! Map) return;
 

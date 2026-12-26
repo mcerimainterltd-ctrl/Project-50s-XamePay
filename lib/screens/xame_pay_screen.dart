@@ -866,7 +866,7 @@ class _XamePayScreenState extends State<XamePayScreen>
             child: Container(height: 1, color: _kGold.withAlpha(110)),
           ),
           actions: [
-            NoticesBell(serverUrl: widget.serverUrl, userId: widget.userId), // XAMEPAY_NOTICES_UI_V1
+            NoticesBell(serverUrl: widget.serverUrl, userId: widget.userId, onPaid: () => _init()), // XAMEPAY_NOTICES_UI_V1
             IconButton(
                 icon: const Icon(Icons.tune, color: _kGold),
                 onPressed: _showSettings),

@@ -12,6 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import '../core/services/auth_service.dart';
 import '../core/services/push_service.dart';
+import '../core/services/socket_service.dart';
+import 'pay_requests.dart';
 
 const _bg = Color(0xFF04231B);
 const _card = Color(0xFF0A3327);
@@ -28,13 +30,16 @@ Future<Map<String, dynamic>> _call(String url, [Map<String, dynamic>? body]) asy
 
 class NoticesBell extends StatefulWidget {
   final String serverUrl, userId;
-  const NoticesBell({super.key, required this.serverUrl, required this.userId});
+  final VoidCallback? onPaid; // XAMEPAY_REQUESTS_UI_V1
+  const NoticesBell({super.key, required this.serverUrl, required this.userId, this.onPaid});
   @override
   State<NoticesBell> createState() => _NoticesBellState();
 }
 
 class _NoticesBellState extends State<NoticesBell> with WidgetsBindingObserver {
   int _unread = 0;
+  final Set<String> _asked = {};
+  bool _asking = false, _askAgain = false;
   StreamSubscription<RemoteMessage>? _messages;
   StreamSubscription<String>? _tokens;
 
@@ -42,6 +47,7 @@ class _NoticesBellState extends State<NoticesBell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    payRequestPing.addListener(_count);
     _count();
     _startPush();
   }
@@ -49,6 +55,7 @@ class _NoticesBellState extends State<NoticesBell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    payRequestPing.removeListener(_count);
     _messages?.cancel();
     _tokens?.cancel();
     super.dispose();
@@ -59,8 +66,30 @@ class _NoticesBellState extends State<NoticesBell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _count();
   }
 
+  // XAMEPAY_REQUESTS_UI_V1: shows each waiting money request once, and only while the wallet itself is on screen.
+  Future<void> _requests() async {
+    if (_asking) { _askAgain = true; return; }
+    _asking = true;
+    try {
+      do {
+        _askAgain = false;
+        for (final r in await loadPayRequests(widget.serverUrl, widget.userId)) {
+          if (_asked.contains('${r['id']}')) continue;
+          if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+          _asked.add('${r['id']}');
+          final paid = await showPayRequest(context, widget.serverUrl, widget.userId, r);
+          if (paid == true) widget.onPaid?.call();
+        }
+      } while (_askAgain && mounted);
+    } catch (_) {
+    } finally {
+      _asking = false;
+    }
+  }
+
   Future<void> _count() async {
     if (widget.userId.isEmpty) return;
+    unawaited(_requests());
     try {
       final d = await _call('${widget.serverUrl}/api/wallet/notices?userId=${Uri.encodeQueryComponent(widget.userId)}');
       if (mounted && d['success'] == true) setState(() => _unread = (d['unread'] as num?)?.toInt() ?? 0);
@@ -101,7 +130,7 @@ class _NoticesBellState extends State<NoticesBell> with WidgetsBindingObserver {
 
   Future<void> _open() async {
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => _NoticesPage(serverUrl: widget.serverUrl, userId: widget.userId)));
+        builder: (_) => _NoticesPage(serverUrl: widget.serverUrl, userId: widget.userId, onPaid: widget.onPaid)));
     await _count();
   }
 
@@ -119,19 +148,25 @@ class _NoticesBellState extends State<NoticesBell> with WidgetsBindingObserver {
 
 class _NoticesPage extends StatefulWidget {
   final String serverUrl, userId;
-  const _NoticesPage({required this.serverUrl, required this.userId});
+  final VoidCallback? onPaid;
+  const _NoticesPage({required this.serverUrl, required this.userId, this.onPaid});
   @override
   State<_NoticesPage> createState() => _NoticesPageState();
 }
 
 class _NoticesPageState extends State<_NoticesPage> {
   List<Map<String, dynamic>>? _items;
+  List<Map<String, dynamic>> _waiting = const [];
   String? _error;
 
   @override
   void initState() { super.initState(); _load(); }
 
   Future<void> _load() async {
+    try {
+      final w = await loadPayRequests(widget.serverUrl, widget.userId);
+      if (mounted) setState(() => _waiting = w);
+    } catch (_) {}
     try {
       final d = await _call('${widget.serverUrl}/api/wallet/notices?userId=${Uri.encodeQueryComponent(widget.userId)}');
       if (!mounted) return;
@@ -170,6 +205,16 @@ class _NoticesPageState extends State<_NoticesPage> {
                 : RefreshIndicator(
                     onRefresh: _load,
                     child: ListView(padding: const EdgeInsets.all(16), children: [
+                      for (final q in _waiting)
+                        Container(
+                          key: ValueKey('${q['id']}'),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _gold)),
+                          child: PayRequestCard(serverUrl: widget.serverUrl, userId: widget.userId, request: q, onDone: (paid) {
+                            if (mounted) setState(() => _waiting = _waiting.where((x) => x['id'] != q['id']).toList());
+                            if (paid) widget.onPaid?.call();
+                          }),
+                        ),
                       if (items.isEmpty)
                         const Padding(padding: EdgeInsets.only(top: 40),
                             child: Text('No notifications yet.', textAlign: TextAlign.center, style: TextStyle(color: _muted))),
