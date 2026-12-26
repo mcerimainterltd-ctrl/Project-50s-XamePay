@@ -3262,6 +3262,46 @@ class _SendTabState extends State<_SendTab> {
     final prefs = await SharedPreferences.getInstance();
     final refKey = 'xamepage_p2p_${widget.userId}';
     final fingerprint = jsonEncode([widget.userId, _selContact, _amount, widget.currency]);
+    // XAMEPAY_P2P_SELF_CLEAR_V1: ask the server what became of an earlier unconfirmed transfer, so users are not left stuck.
+    final earlier = prefs.getString(refKey);
+    if (earlier != null) {
+      var same = false;
+      var detail = '';
+      try {
+        final rec = jsonDecode(earlier);
+        final ref = (rec is Map ? rec['reference'] : null)?.toString() ?? '';
+        same = rec is Map && rec['fingerprint'] == fingerprint;
+        final f = jsonDecode((rec as Map)['fingerprint'].toString());
+        if (f is List && f.length == 4 && f[2] is num) {
+          detail = ' of ${f[3]} ${(f[2] as num).toStringAsFixed(2)} to ${f[1]}';
+        }
+        final sr = await http.get(
+          Uri.parse('${widget.serverUrl}/api/wallet/transfer-status/${Uri.encodeComponent(ref)}'),
+          headers: await AuthService().authenticatedHeaders(),
+        ).timeout(const Duration(seconds: 10));
+        if (sr.statusCode == 404 && sr.body.contains('Transfer not found')) {
+          // It never happened. Wait two minutes first, in case the earlier request is still on its way.
+          final started = int.tryParse(ref.split('-').last) ?? 0;
+          final age = DateTime.now().microsecondsSinceEpoch - started;
+          if (!same && started > 0 && age > 120000000) await prefs.remove(refKey);
+        } else if (sr.statusCode >= 200 && sr.statusCode < 300) {
+          final sd = jsonDecode(sr.body);
+          final st = (sd is Map ? sd['status'] : null)?.toString() ?? '';
+          if (sd is Map && sd['pending'] == false && (st == 'succeeded' || st == 'refunded' || st == 'failed')) {
+            await prefs.remove(refKey);
+            try { await widget.onSuccess(); } catch (_) {}
+            if (same && st == 'succeeded') {
+              widget.snack('✅ Your earlier transfer$detail already went through. Tap Send again only if you want to send it a second time.');
+              return;
+            }
+          }
+        }
+      } catch (_) {}
+      if (!same && prefs.getString(refKey) != null) {
+        widget.snack('Your earlier transfer$detail is still being checked. Please try again in 2 minutes.');
+        return;
+      }
+    }
     String txRef;
     final savedRaw = prefs.getString(refKey);
     if (savedRaw != null) {
@@ -3342,7 +3382,7 @@ class _SendTabState extends State<_SendTab> {
       } else {
         widget.snack('❌ ${d['message'] ?? 'Transfer failed'}');
       }
-    } catch (_) { widget.snack('❌ Network error'); }
+    } catch (_) { widget.snack('We could not confirm this transfer. Tap Send again. You will not be charged twice.'); }
   }
 
   Future<void> _fetchBanks() async {
