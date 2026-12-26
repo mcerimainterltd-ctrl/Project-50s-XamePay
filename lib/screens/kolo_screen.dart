@@ -321,6 +321,10 @@ class _CreateKoloState extends State<_CreateKolo> {
         Padding(padding: const EdgeInsets.only(bottom: 12),
             child: Text('XamePay keeps ${fee == fee.roundToDouble() ? fee.toStringAsFixed(0) : fee.toStringAsFixed(1)}% of each amount you save. Your money stays yours and can lose nothing sitting here.',
                 style: const TextStyle(color: _gold, fontSize: 13, height: 1.4))),
+        // XAMEPAY_KOLO_FIRST_SAVE_NOTE_V1: the server takes the first auto-save as soon as the Kolo is opened.
+        if (_cadence != 'manual') const Padding(padding: EdgeInsets.only(bottom: 12),
+            child: Text('Your first save is taken now, up to your “Most”. The next one follows on your schedule. If your wallet is below your “Smallest”, nothing is taken now.',
+                style: TextStyle(color: Colors.white, fontSize: 13, height: 1.4))),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, style: const TextStyle(color: _red))),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black, minimumSize: const Size.fromHeight(48)),
