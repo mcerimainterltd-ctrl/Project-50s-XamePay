@@ -15,6 +15,7 @@ import 'investors_screen.dart';
 import 'profile_screen.dart';
 import 'kolo_screen.dart';
 import 'notices_bell.dart';
+import 'pin_help.dart';
 import 'dart:io';
 import '../core/services/push_service.dart';
 import '../core/services/auth_service.dart';
@@ -1920,7 +1921,7 @@ class _XamePayScreenState extends State<XamePayScreen>
                   const SizedBox(width: 12),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('Transaction PIN', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-                    Text(_pinEnabled ? 'Enabled — required for transfers' : 'Disabled',
+                    Text(_pinEnabled ? 'Enabled — required for bank transfers' : 'Disabled',
                         style: const TextStyle(color: Colors.white38, fontSize: 12)),
                   ])),
                   Switch(
@@ -1957,6 +1958,14 @@ class _XamePayScreenState extends State<XamePayScreen>
                 ]),
               ),
 
+              if (_pinEnabled) Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [ // XAMEPAY_PIN_HELP_UI_V1
+                TextButton(
+                  onPressed: () { Navigator.pop(ctx); showPinHelp(context, widget.serverUrl, widget.userId, forgot: false); },
+                  child: const Text('Change PIN', style: TextStyle(color: Color(0xFFE6C978)))),
+                TextButton(
+                  onPressed: () { Navigator.pop(ctx); showPinHelp(context, widget.serverUrl, widget.userId, forgot: true); },
+                  child: const Text('Forgot PIN?', style: TextStyle(color: Color(0xFFE6C978)))),
+              ]),
               const SizedBox(height: 12),
               InkWell(
                 borderRadius: BorderRadius.circular(14),
@@ -3462,6 +3471,9 @@ class _SendTabState extends State<_SendTab> {
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: () { Navigator.pop(context); showPinHelp(context, widget.serverUrl, widget.userId, forgot: true); },
+            child: const Text('Forgot PIN?', style: TextStyle(color: Color(0xFFE6C978)))), // XAMEPAY_PIN_HELP_UI_V1
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel', style: TextStyle(color: Colors.white38))),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, ctrl.text.trim()),
