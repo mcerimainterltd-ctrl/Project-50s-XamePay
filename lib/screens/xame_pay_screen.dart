@@ -6461,6 +6461,7 @@ class _RewardsTabState extends State<_RewardsTab> {
   List<dynamic> _txs = [];
   bool _loading = true;
   bool _withdrawing = false;
+  int _minCoins = 1000; // XAMEPAY_REWARDS_MIN_UI_V1: the server sets the real figure
 
   @override void initState() { super.initState(); _load(); }
 
@@ -6472,6 +6473,7 @@ class _RewardsTabState extends State<_RewardsTab> {
         setState(() {
           _account = d['account'];
           _txs     = d['transactions'] ?? [];
+          _minCoins = (d['minWithdrawal'] as num?)?.toInt() ?? 10000;
           _loading = false;
         });
       }
@@ -6480,9 +6482,9 @@ class _RewardsTabState extends State<_RewardsTab> {
 
   Future<void> _withdraw() async {
     final coins = _account?['coinBalance'] ?? 0;
-    if (coins < 10000) {
+    if (coins < _minCoins) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Minimum withdrawal is 10,000 coins'),
+        SnackBar(content: Text('Minimum withdrawal is $_minCoins coins'),
             behavior: SnackBarBehavior.floating));
       return;
     }
@@ -6549,7 +6551,7 @@ class _RewardsTabState extends State<_RewardsTab> {
     final streak   = _account!['streakDays']     as int? ?? 0;
     final refs     = _account!['activeReferrals']as int? ?? 0;
     final naira    = (balance * 0.1).toStringAsFixed(2);
-    final canWithdraw = balance >= 10000;
+    final canWithdraw = balance >= _minCoins;
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -6625,7 +6627,7 @@ class _RewardsTabState extends State<_RewardsTab> {
             const SizedBox(width: 8),
             Expanded(
               child: ElevatedButton.icon(
-                onPressed: canWithdraw ? _withdraw : null,
+                onPressed: canWithdraw && !_withdrawing ? _withdraw : null,
                 icon: _withdrawing
                     ? const SizedBox(width: 16, height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
@@ -6642,7 +6644,7 @@ class _RewardsTabState extends State<_RewardsTab> {
           ]),
           const SizedBox(height: 8),
           if (!canWithdraw)
-            Text('${10000 - balance} more coins needed to withdraw',
+            Text('${_minCoins - balance} more coins needed to withdraw',
               textAlign: TextAlign.center,
               style: const TextStyle(color: _kMuted, fontSize: 12)),
           const SizedBox(height: 16),
