@@ -315,7 +315,7 @@ class _CreateKoloState extends State<_CreateKolo> {
                 inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
                 style: const TextStyle(color: Colors.white, fontSize: 16), decoration: _dec('Most to take from wallet', prefix: '₦ '))),
             Padding(padding: const EdgeInsets.only(top: 6),
-                child: Text('Each auto-save takes up to your “Most”, never less than your “Smallest”, and waits if your wallet is below it. Allowed range: ${_naira(_pMin)}–${_naira(_pMax)}.', style: const TextStyle(color: _muted, fontSize: 12))),
+                child: Text('Each auto-save takes up to your “Most”, never less than your “Smallest”. Allowed range: ${_naira(_pMin)}–${_naira(_pMax)}.', style: const TextStyle(color: _muted, fontSize: 12))),
           ],
         ]),
         Padding(padding: const EdgeInsets.only(bottom: 12),
@@ -323,7 +323,7 @@ class _CreateKoloState extends State<_CreateKolo> {
                 style: const TextStyle(color: _gold, fontSize: 13, height: 1.4))),
         // XAMEPAY_KOLO_FIRST_SAVE_NOTE_V1: the server takes the first auto-save as soon as the Kolo is opened.
         if (_cadence != 'manual') const Padding(padding: EdgeInsets.only(bottom: 12),
-            child: Text('Your first save is taken now, up to your “Most”. The next one follows on your schedule. If your wallet is below your “Smallest”, nothing is taken now.',
+            child: Text('Your first save is taken now, up to your “Most”. After that, saves are taken at 9:00 am on each due day. If your wallet is below your “Smallest”, we try every hour, one save at a time, until every missed save is made.',
                 style: TextStyle(color: Colors.white, fontSize: 13, height: 1.4))),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, style: const TextStyle(color: _red))),
         ElevatedButton(
@@ -447,6 +447,28 @@ class _KoloDetailState extends State<_KoloDetail> {
     else { setState(() => _error = r == null ? 'Connection lost. Please try again.' : _s(r['message'] ?? 'Could not update this savings.')); }
   }
 
+  // XAMEPAY_KOLO_CATCHUP_UI_V1
+  Future<void> _skipMissed() async {
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: _card,
+      title: const Text('Skip missed saves?', style: TextStyle(color: Colors.white, fontSize: 17)),
+      content: const Text('They will not be taken from your wallet. Your next normal save stays as planned.', style: TextStyle(color: Colors.white70, fontSize: 14)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
+        ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _gold, foregroundColor: Colors.black),
+            onPressed: () => Navigator.pop(ctx, true), child: const Text('Skip them')),
+      ],
+    ));
+    if (ok != true || !mounted) return;
+    setState(() { _busy = true; _error = null; });
+    _Json? r;
+    try { r = await widget.api.post('skip-missed', {'id': _k['id']}); } catch (_) {}
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (r != null && r['success'] == true) { _say('Missed saves skipped.'); await _refresh(); }
+    else { setState(() => _error = r == null ? 'Connection lost. Please try again.' : _s(r['message'] ?? 'Could not do that right now.')); }
+  }
+
   Future<void> _deleteKolo() async {
     if (_n(_k['balance']) > 0) { _say('This Kolo still has money. Cash it out first.'); return; }
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
@@ -485,6 +507,15 @@ class _KoloDetailState extends State<_KoloDetail> {
           _line('Rule', _modeLabel(mode)),
           _line('Saving', _cadenceLabel(_s(k['cadence']))),
           if (_s(k['cadence']) != 'manual') _line('Auto-save', '${_naira(_n(k['minSweep']))} – ${_naira(_n(k['maxSweep']))}'),
+          if (_s(k['cadence']) != 'manual' && k['nextSweepAt'] != null) _line('Next save', '${_date(k['nextSweepAt'])}, 9:00 am'),
+          if (_n(k['missed']) > 0) ...[
+            _line('Missed saves', '${_n(k['missed']).toInt()}', color: _red),
+            const Padding(padding: EdgeInsets.only(bottom: 4),
+                child: Text('Add money to your wallet. We try every hour, one save at a time, until all are made.', style: TextStyle(color: _muted, fontSize: 12))),
+            Align(alignment: Alignment.centerLeft, child: TextButton(
+                style: TextButton.styleFrom(foregroundColor: _gold, padding: EdgeInsets.zero),
+                onPressed: _busy ? null : _skipMissed, child: const Text('Skip missed saves'))),
+          ],
           if (mode == 'date' && k['targetDate'] != null) _line('Unlocks', _date(k['targetDate'])),
           if (mode == 'target' && _n(k['targetAmount']) > 0) _line('Target', _naira(_n(k['targetAmount']))),
           _line('Saved so far', _naira(_n(k['totalSaved']))),

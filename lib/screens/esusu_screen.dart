@@ -170,10 +170,11 @@ bool _together(_Json g) => g['kind'] == 'together';
 int _payments(String frequency, DateTime collect) {
   final now = DateTime.now(), last = collect.subtract(const Duration(days: 1));
   DateTime due(int n) {
-    if (frequency == 'daily') return now.add(Duration(days: n));
-    if (frequency == 'weekly') return now.add(Duration(days: 7 * n));
+    if (n == 0) return now; // XAMEPAY_ESUSU_CATCHUP_UI_V1: the first is taken at the start, the rest at 9:00 am
+    if (frequency == 'daily') return DateTime(now.year, now.month, now.day + n, 9);
+    if (frequency == 'weekly') return DateTime(now.year, now.month, now.day + 7 * n, 9);
     final end = DateTime(now.year, now.month + n + 1, 0).day;
-    return DateTime(now.year, now.month + n, min(now.day, end), now.hour, now.minute);
+    return DateTime(now.year, now.month + n, min(now.day, end), 9);
   }
   var n = 0;
   while (n < 400 && !due(n).isAfter(last)) { n++; }
@@ -184,14 +185,16 @@ Widget _togetherRules(_Json g) {
   final every = _every['${g['frequency']}'] ?? 'time';
   final grace = _n(g['graceDays']).toInt(), periods = _n(g['periods']).toInt();
   final fee = _n(g['feePercent']), total = _n(g['pot']);
-  final on = _date(g['collectAt']);
+  final on = _date(g['collectAt']), keep = g['keepTrying'] == true;
   final rules = [
     'You save ${_naira(_n(g['contribution']))} every $every until $on.',
     'Everyone collects on the same day, $on. You receive your own savings${fee > 0 ? ', less a $fee% fee' : ''}.',
     if (periods > 0 && total > 0)
       '${g['startAt'] == null ? 'If it starts today, that is' : 'That is'} $periods payments, ${_naira(total)} in all${fee > 0 ? '. You would collect ${_naira(total * (100 - fee) / 100)}' : ''}.',
-    'The first payment is taken when the organiser starts the group. The rest leave your wallet automatically.',
-    grace > 0
+    'The first payment is taken when the organiser starts the group. The rest leave your wallet automatically${keep ? ' at 9:00 am on each due day' : ''}.',
+    keep
+        ? 'If a payment cannot be taken, we try every hour until it is paid, up to collection day. When you add money, every missed payment is taken. Anything still unpaid on collection day is skipped and you collect less.'
+        : grace > 0
         ? 'If a payment cannot be taken, we keep trying for $grace ${grace == 1 ? 'day' : 'days'}. After that it is skipped and you collect less.'
         : 'If a payment cannot be taken, it is skipped and you collect less.',
     'You can leave at any time before collection day and get your savings back${fee > 0 ? ', less the same $fee% fee' : ''}.',
@@ -449,6 +452,7 @@ class _CreatePageState extends State<_CreatePage> {
 
   bool get _newTerms => _n(widget.data['terms']) >= 2;
   bool get _canTogether => _n(widget.data['terms']) >= 3;
+  bool get _keepTrying => _n(widget.data['terms']) >= 4;
   bool get _isTogether => _kind == 'together';
   int get _count => _collect == null ? 0 : _payments(_frequency, _collect!);
 
@@ -493,7 +497,7 @@ class _CreatePageState extends State<_CreatePage> {
       'reference': List.generate(32, (_) => rnd.nextInt(16).toRadixString(16)).join(),
       'name': _name.text.trim(), 'contribution': _value, 'size': _size, 'frequency': _frequency,
       'order': _order, 'deposit': _deposit, 'pin': pin, if (_newTerms) 'terms': 2,
-      if (_isTogether) ...{'kind': 'together', 'collectOn': DateFormat('yyyy-MM-dd', 'en_US').format(_collect!), 'terms': 3},
+      if (_isTogether) ...{'kind': 'together', 'collectOn': DateFormat('yyyy-MM-dd', 'en_US').format(_collect!), 'terms': _keepTrying ? 4 : 3},
     });
     if (!mounted) return;
     if (r == null) {
@@ -623,7 +627,7 @@ class _CreatePageState extends State<_CreatePage> {
             _rules({
               'kind': 'together', 'contribution': _value, 'frequency': _frequency, 'collectAt': _collect!.toIso8601String(),
               'periods': _count, 'pot': _value * _count, 'graceDays': _frequency == 'daily' ? min(1, grace) : grace,
-              'feePercent': widget.data['togetherFeePercent'],
+              'feePercent': widget.data['togetherFeePercent'], 'keepTrying': _keepTrying,
             }),
           if (!_isTogether) _rules({
             'contribution': _value, 'size': _size, 'pot': _value * _size, 'frequency': _frequency, 'order': _order,
@@ -693,7 +697,7 @@ class _JoinPageState extends State<_JoinPage> {
         : '${_naira(_n(g['depositPerMember']))} will be locked as your security deposit, and ${_naira(_n(g['contribution']))} will leave your wallet every ${_every['${g['frequency']}']}.');
     if (pin == null || !mounted) return;
     setState(() { _busy = true; _error = null; });
-    final r = await widget.api.postTwice('join', {'code': _code.text.trim(), 'pin': pin, 'terms': _together(g) ? 3 : 2});
+    final r = await widget.api.postTwice('join', {'code': _code.text.trim(), 'pin': pin, 'terms': _together(g) ? (g['keepTrying'] == true ? 4 : 3) : 2});
     if (!mounted) return;
     if (r == null) {
       Navigator.pop(context, 'Connection lost. Check your groups before trying again.');
