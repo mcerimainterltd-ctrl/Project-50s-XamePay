@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart'; // XAMEPAGE_SUPPORT_UI_V1
 
 import '../core/config/constants.dart';
 import '../core/services/auth_service.dart';
@@ -427,6 +428,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         child: const Text('Create your XamePay account'),
                       ),
                     ],
+                    TextButton( // XAMEPAGE_SUPPORT_UI_V1
+                      onPressed: () => launchUrl(Uri.parse('https://xamepage.com/support'), mode: LaunchMode.externalApplication),
+                      child: const Text("Can't sign in? Contact support"),
+                    ),
                     const SizedBox(height: 26),
                     const Text(
                       'Secure access to your XamePay wallet',

@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import '../core/services/auth_service.dart';
+import 'support_config.dart';
+import 'support_screen.dart'; // XAMEPAGE_SUPPORT_UI_V1
 
 const _bg = Color(0xFF04231B);
 const _card = Color(0xFF0A3327);
@@ -96,9 +98,20 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late String _photo = widget.photo, _name = widget.name;
   bool _busy = false;
+  int _helpUnread = 0; // XAMEPAGE_SUPPORT_UI_V1
+
+  Future<void> _checkHelp() async {
+    final n = await supportUnread(xamePaySupport());
+    if (mounted) setState(() => _helpUnread = n);
+  }
+
+  Future<void> _openHelp() async {
+    await openSupport(context);
+    await _checkHelp();
+  }
 
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() { super.initState(); _refresh(); _checkHelp(); }
 
   Future<void> _refresh() async {
     try {
@@ -193,7 +206,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _row('XameID', widget.userId),
             if (widget.accountNumber.isNotEmpty)
               _row(widget.bankName.isEmpty ? 'Account number' : 'Account number, ${widget.bankName}', widget.accountNumber),
-            const SizedBox(height: 12),
+            Material( // XAMEPAGE_SUPPORT_UI_V1
+              color: _card, borderRadius: BorderRadius.circular(14),
+              child: ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: const Icon(Icons.support_agent, color: _gold),
+                title: const Text('Get help', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+                subtitle: Text(_helpUnread > 0 ? '🔴 You have a new reply from support' : 'Report a problem and read our replies',
+                    style: const TextStyle(color: _muted, fontSize: 12)),
+                trailing: const Icon(Icons.chevron_right, color: _muted),
+                onTap: _openHelp,
+              ),
+            ),
+            const SizedBox(height: 24),
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(foregroundColor: _red, side: const BorderSide(color: _red), minimumSize: const Size.fromHeight(48)),
               icon: const Icon(Icons.logout, size: 18),

@@ -14,6 +14,7 @@ import '../core/services/auth_service.dart';
 import '../core/services/push_service.dart';
 import '../core/services/socket_service.dart';
 import 'pay_requests.dart';
+import 'support_config.dart'; // XAMEPAGE_SUPPORT_UI_V1
 
 const _bg = Color(0xFF04231B);
 const _card = Color(0xFF0A3327);
@@ -219,7 +220,9 @@ class _NoticesPageState extends State<_NoticesPage> {
                         const Padding(padding: EdgeInsets.only(top: 40),
                             child: Text('No notifications yet.', textAlign: TextAlign.center, style: TextStyle(color: _muted))),
                       for (final n in items)
-                        Container(
+                        GestureDetector( // XAMEPAGE_SUPPORT_UI_V1: a support notice opens Get help
+                          onTap: '${n['title']}'.startsWith('Support replied') ? () => openSupport(context) : null,
+                          child: Container(
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14),
@@ -231,7 +234,7 @@ class _NoticesPageState extends State<_NoticesPage> {
                             const SizedBox(height: 6),
                             Text(_when(n['at']), style: const TextStyle(color: _muted, fontSize: 12)),
                           ]),
-                        ),
+                        )),
                     ]),
                   ),
       ),
