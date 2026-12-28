@@ -5909,7 +5909,7 @@ class _MoreTabState extends State<_MoreTab> with SingleTickerProviderStateMixin 
       Expanded(child: TabBarView(
         controller: _innerTab,
         children: [
-          _HistoryTab(txs: widget.txs, fmt: widget.fmt, virtualAccount: widget.virtualAccount),
+          _HistoryTab(txs: widget.txs, fmt: widget.fmt, serverUrl: widget.serverUrl, virtualAccount: widget.virtualAccount),
           _RewardsTab(userId: widget.userId, serverUrl: widget.serverUrl),
         ],
       )),
@@ -5921,7 +5921,8 @@ class _HistoryTab extends StatefulWidget {
   final List<WalletTx> txs;
   final String Function(double) fmt;
   final Map<String, String>? virtualAccount;
-  const _HistoryTab({required this.txs, required this.fmt, this.virtualAccount});
+  final String serverUrl; // XAMEPAY_TRANSFER_ALERTS_V1
+  const _HistoryTab({required this.txs, required this.fmt, required this.serverUrl, this.virtualAccount});
   @override State<_HistoryTab> createState() => _HistoryTabState();
 }
 
@@ -6075,7 +6076,30 @@ class _HistoryTabState extends State<_HistoryTab> {
     );
   }
 
+  // XAMEPAY_TRANSFER_ALERTS_V1: a transfer opened while it is still processing follows the real result, for about 10 minutes.
+  // It only asks for the status. It never sends a transfer.
+  Future<void> _followFromHistory(String ref, ValueNotifier<String> live) async {
+    for (var i = 0; i < 80 && mounted; i++) {
+      try {
+        final r = await http.get(
+          Uri.parse('${widget.serverUrl}/api/wallet/transfer-status/${Uri.encodeComponent(ref)}'),
+          headers: await AuthService().authenticatedHeaders(),
+        ).timeout(const Duration(seconds: 10));
+        if (r.statusCode == 404 || r.statusCode == 401) return;
+        final d = r.statusCode == 200 ? jsonDecode(r.body) : null;
+        if (d is Map && d['pending'] == false) {
+          final status = '${d['status'] ?? ''}'.toLowerCase();
+          if (status == 'succeeded') { live.value = 'succeeded'; return; }
+          if (status == 'refunded') { live.value = 'failed'; return; }
+        }
+      } catch (_) {}
+      await Future<void>.delayed(Duration(seconds: i < 10 ? 4 : 8));
+    }
+  }
+
   void _openTransactionDetails(BuildContext context, WalletTx tx) {
+    final waiting = tx.status.toLowerCase() == 'pending' ? ValueNotifier<String>('processing') : null;
+    if (waiting != null && RegExp(r'^[A-Za-z0-9._:-]{8,100}$').hasMatch(tx.txRef)) unawaited(_followFromHistory(tx.txRef, waiting));
     final isCredit = tx.type == 'credit';
     // For credit: sender is external party, recipient is the wallet owner's VA
     // For debit: sender is the wallet owner's VA, recipient is external party
@@ -6103,8 +6127,8 @@ class _HistoryTabState extends State<_HistoryTab> {
       ts:                  DateTime.tryParse(tx.ts) ?? DateTime.now(),
       fmt:                 widget.fmt,
       description:         tx.label,
-      liveStatus: tx.status.toLowerCase() == 'pending'
-          ? ValueNotifier<String>('processing')
+      liveStatus: waiting != null
+          ? waiting
           : (tx.status.toLowerCase() == 'failed'
               ? ValueNotifier<String>('failed')
               : null),

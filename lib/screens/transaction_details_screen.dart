@@ -181,13 +181,14 @@ class TransactionDetailsScreen extends StatelessWidget {
               child: const Text('Report Issue', style: TextStyle(color: _kTeal, fontWeight: FontWeight.w700)),
             )),
             const SizedBox(width: 12),
-            Expanded(child: ElevatedButton(
-              onPressed: () => _shareReceipt(context),
+            // XAMEPAY_TRANSFER_ALERTS_V1: the receipt says Completed, so it can be shared only when that is true
+            Expanded(child: ValueListenableBuilder<String>(valueListenable: liveStatus ?? _kNoLive, builder: (_, st, __) => ElevatedButton(
+              onPressed: st.isEmpty || st == 'succeeded' ? () => _shareReceipt(context) : null,
               style: ElevatedButton.styleFrom(
                   backgroundColor: _kTeal,
                   padding: const EdgeInsets.symmetric(vertical: 14)),
-              child: const Text('Share Receipt', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-            )),
+              child: Text(st.isEmpty || st == 'succeeded' ? 'Share Receipt' : st == 'failed' ? 'No receipt' : 'No receipt yet', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            ))),
           ]),
           const SizedBox(height: 24),
         ]),
