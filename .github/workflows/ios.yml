@@ -40,6 +40,14 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleName XamePay" "$PLIST" || /usr/libexec/PlistBuddy -c "Add :CFBundleName string XamePay" "$PLIST"
           /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$PLIST"
 
+      # XAMEPAY_BIOMETRIC_V1: iPhone closes an app that uses Face ID without this sentence
+      - name: Explain Face ID use
+        run: |
+          PLIST=ios/Runner/Info.plist
+          T="Open XamePay with Face ID instead of typing your code."
+          /usr/libexec/PlistBuddy -c "Set :NSFaceIDUsageDescription $T" "$PLIST" || /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string $T" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :NSFaceIDUsageDescription" "$PLIST"
+
       - name: Install XamePay app icons
         shell: bash
         run: |

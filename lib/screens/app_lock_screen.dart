@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/services/app_lock_service.dart';
+import '../core/services/biometric_service.dart';
 
 class AppLockScreen extends StatefulWidget {
   final bool setup;
@@ -27,6 +28,70 @@ class _AppLockScreenState extends State<AppLockScreen> {
   String? _first;
   String _msg = '';
   bool _busy = false;
+
+  // XAMEPAY_BIOMETRIC_V1
+  bool _bio = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.setup) WidgetsBinding.instance.addPostFrameCallback((_) => _startBio());
+  }
+
+  Future<void> _startBio() async {
+    if (!await BiometricService.isOn() || !await BiometricService.available()) return;
+    if (await AppLockService.failsLeft() <= 0) return;
+    if (!await BiometricService.unchanged()) {
+      await BiometricService.phoneChanged();
+      if (mounted) setState(() => _msg = 'Fingerprints on this phone changed. Enter your code.');
+      return;
+    }
+    final recent = await BiometricService.codeIsRecent();
+    if (!mounted) return;
+    if (!recent) {
+      setState(() => _msg = 'Please enter your code this time.');
+      return;
+    }
+    setState(() => _bio = true);
+    await _useBio();
+  }
+
+  Future<void> _useBio() async {
+    if (_busy || !_bio) return;
+    _busy = true;
+    try {
+      final r = await BiometricService.ask('Open XamePay');
+      if (!mounted) return;
+      if (r == BioResult.ok) {
+        await widget.onDone();
+        return;
+      }
+      setState(() {
+        _msg = BiometricService.message(r);
+        if (r != BioResult.cancelled) _bio = false;
+      });
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Offered once, right after the owner typed the code.
+  Future<void> _offerBio() async {
+    if (!await BiometricService.shouldOffer() || !mounted) return;
+    final yes = await showDialog<bool>(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF0E4434),
+      title: const Text('Open XamePay faster?', style: TextStyle(color: Colors.white, fontSize: 18)),
+      content: const Text('Use your fingerprint or face instead of typing your code. Anyone whose fingerprint or face is saved on this phone will be able to open XamePay.\n\nYour code still works, and we ask for it every two weeks.',
+          style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.4)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now', style: TextStyle(color: Colors.white70))),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Turn on', style: TextStyle(color: _gold, fontWeight: FontWeight.w700))),
+      ],
+    ));
+    if (yes == null) return;
+    await BiometricService.offered();
+    if (yes) await BiometricService.turnOn();
+  }
 
   String get _title => widget.setup
       ? (_first == null ? 'Create a 6-digit code' : 'Confirm your code')
@@ -59,6 +124,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
           });
         } else if (_first == pin) {
           await AppLockService.setCode(pin);
+          await _offerBio();
           await widget.onDone();
         } else {
           setState(() {
@@ -69,6 +135,7 @@ class _AppLockScreenState extends State<AppLockScreen> {
         }
       } else {
         if (await AppLockService.verify(pin)) {
+          await _offerBio();
           await widget.onDone();
         } else {
           final left = await AppLockService.failsLeft();
@@ -110,7 +177,9 @@ class _AppLockScreenState extends State<AppLockScreen> {
           Row(children: [_digit('4'), _digit('5'), _digit('6')]),
           Row(children: [_digit('7'), _digit('8'), _digit('9')]),
           Row(children: [
-            _key(const SizedBox.shrink(), null),
+            _bio
+                ? _key(Icon(BiometricService.faceFirst ? Icons.face : Icons.fingerprint, color: _gold, size: 32, semanticLabel: 'Use fingerprint or face'), _useBio)
+                : _key(const SizedBox.shrink(), null),
             _digit('0'),
             _key(const Icon(Icons.backspace_outlined, color: Colors.white70),
                 _back),

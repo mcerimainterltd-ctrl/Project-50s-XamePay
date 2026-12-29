@@ -111,6 +111,71 @@ jobs:
           print(k)
           PY
 
+      # XAMEPAY_BIOMETRIC_V1: the fingerprint window needs a FragmentActivity
+      - name: Allow fingerprint and face unlock
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          found = list(Path("android/app/src/main").rglob("MainActivity.kt"))
+          if len(found) != 1:
+              raise SystemExit("Expected exactly one MainActivity.kt; refusing to guess.")
+          k = found[0].read_text()
+          for old, new in [
+              ("import io.flutter.embedding.android.FlutterActivity\n", "import io.flutter.embedding.android.FlutterFragmentActivity\nimport io.flutter.embedding.engine.FlutterEngine\nimport io.flutter.plugin.common.MethodChannel\n"),
+              ("class MainActivity : FlutterActivity() {\n", '''class MainActivity : FlutterFragmentActivity() {
+              // XAMEPAY_BIOMETRIC_V1: tells the app which Android version this is
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "xamepay/device").setMethodCallHandler { call, result ->
+                      when (call.method) {
+                          "sdk" -> result.success(android.os.Build.VERSION.SDK_INT)
+                          "sealMake" -> result.success(makeSeal())
+                          "sealValid" -> result.success(sealValid())
+                          else -> result.notImplemented()
+                      }
+                  }
+              }
+
+              // The phone itself destroys this key when a fingerprint or face is added. It protects no data; it only shows that something changed.
+              private val sealName = "xamepay_bio_seal"
+
+              private fun makeSeal(): Boolean = try {
+                  val gen = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore")
+                  gen.init(android.security.keystore.KeyGenParameterSpec.Builder(sealName, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT)
+                      .setBlockModes("GCM").setEncryptionPaddings("NoPadding")
+                      .setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true).build())
+                  gen.generateKey()
+                  sealValid()
+              } catch (e: Exception) { false }
+
+              private fun sealValid(): Boolean = try {
+                  val store = java.security.KeyStore.getInstance("AndroidKeyStore")
+                  store.load(null)
+                  val key = store.getKey(sealName, null) as? javax.crypto.SecretKey
+                  if (key == null) false else {
+                      javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+                      true
+                  }
+              } catch (e: Exception) { false }
+          '''),
+          ]:
+              if k.count(old) != 1:
+                  raise SystemExit("MainActivity.kt: expected text not found once; refusing to guess.")
+              k = k.replace(old, new)
+          found[0].write_text(k)
+          print(k)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          m = manifest.read_text()
+          perm = '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>'
+          if perm not in m:
+              if m.count("<application") != 1:
+                  raise SystemExit("Could not find a single <application> tag; refusing to guess.")
+              manifest.write_text(m.replace("<application", perm + "\n    <application", 1))
+          PY
+
       - name: Install XamePay launcher icons
         shell: bash
         run: |

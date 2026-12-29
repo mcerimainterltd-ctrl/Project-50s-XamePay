@@ -16,6 +16,7 @@ import 'profile_screen.dart';
 import 'kolo_screen.dart';
 import 'notices_bell.dart';
 import 'pin_help.dart';
+import 'biometric_switch.dart'; // XAMEPAY_BIOMETRIC_V1
 import 'dart:io';
 import '../core/services/push_service.dart';
 import '../core/services/auth_service.dart';
@@ -1993,6 +1994,7 @@ class _XamePayScreenState extends State<XamePayScreen>
                   ]),
                 ),
               ),
+              const BiometricSwitch(), // XAMEPAY_BIOMETRIC_V1
               // XAMEPAY_VERSION_LINE_V1: shows the installed version and build number
               FutureBuilder<PackageInfo>(
                 future: PackageInfo.fromPlatform(),

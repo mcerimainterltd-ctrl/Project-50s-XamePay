@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:dio/dio.dart';
 import '../config/constants.dart';
+import 'biometric_service.dart'; // XAMEPAY_BIOMETRIC_V1
 
 /// Local six-digit app lock. Only a salted, iterated hash is stored.
 class AppLockService {
@@ -54,6 +55,7 @@ class AppLockService {
     final accepted = await _push(salt, hashed, replace: replace);
     if (!accepted) await restoreFromServer();
     await _s.write(key: _kFails, value: '0');
+    await BiometricService.codeEntered();
   }
 
   static Future<bool> verify(String pin) async {
@@ -62,6 +64,7 @@ class AppLockService {
     if (salt == null || hash == null) return false;
     if (_eq(_hash(pin, salt), hash)) {
       await _s.write(key: _kFails, value: '0');
+      await BiometricService.codeEntered();
       return true;
     }
     final n = (int.tryParse(await _s.read(key: _kFails) ?? '0') ?? 0) + 1;
@@ -184,5 +187,6 @@ class AppLockService {
     await _s.delete(key: _kHash);
     await _s.delete(key: _kSalt);
     await _s.delete(key: _kFails);
+    await BiometricService.clear();
   }
 }
