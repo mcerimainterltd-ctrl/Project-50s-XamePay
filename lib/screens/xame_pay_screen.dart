@@ -17,6 +17,7 @@ import 'kolo_screen.dart';
 import 'notices_bell.dart';
 import 'pin_help.dart';
 import 'biometric_switch.dart'; // XAMEPAY_BIOMETRIC_V1
+import 'recent_numbers.dart'; // XAMEPAY_RECENT_NUMBERS_UI_V1
 import 'dart:io';
 import '../core/services/push_service.dart';
 import '../core/services/auth_service.dart';
@@ -4410,6 +4411,20 @@ class _AirtimeTabState extends State<_AirtimeTab> {
     Future.delayed(const Duration(milliseconds: 700), () => _fetchQuote(tok));
   }
 
+  // XAMEPAY_RECENT_NUMBERS_UI_V1: a number picked from the list brings its network with it.
+  int _recentTick = 0;
+  void _pickNumber(String phone, String net) {
+    _ngTok++; // drop any network lookup still running for another number
+    _netManual = false;
+    if (widget.region.countryCode == 'NG' && widget.region.networks.any((n) => n.id == net)) {
+      _phone = phone;
+      setState(() => _net = net);
+    } else {
+      setState(() => _net = null);
+      _onPhoneChanged(phone);
+    }
+  }
+
   // XAMEPAY_NG_AUTONET_V1: pre-select the Nigerian network from the typed number; the user can still tap another tile.
   bool _netManual = false;
   int _ngTok = 0;
@@ -4520,6 +4535,7 @@ class _AirtimeTabState extends State<_AirtimeTab> {
     final state = (result['status'] ?? 'unknown').toString();
     if (state == 'succeeded') {
       await widget.onSuccess();
+      if (mounted) setState(() => _recentTick++);
       widget.snack('✅ Airtime purchase confirmed.');
     } else if (state == 'refunded') {
       widget.snack('❌ Airtime purchase failed. Your wallet refund was completed.');
@@ -4549,7 +4565,10 @@ class _AirtimeTabState extends State<_AirtimeTab> {
           style: TextStyle(color: _kMuted,
               fontSize: 13, fontWeight: FontWeight.w600)),
       const SizedBox(height: 8),
-      _xf(_pCtrl, 'Enter phone number', TextInputType.phone, _onPhoneChanged),
+      RecentNumbersField(controller: _pCtrl, serverUrl: widget.serverUrl, userId: widget.userId,
+          country: widget.region.countryCode, refresh: _recentTick,
+          networkName: (id) { for (final n in widget.region.networks) { if (n.id == id) return n.label; } return ''; },
+          onChanged: _onPhoneChanged, onPick: _pickNumber),
       if (widget.region.countryCode != 'NG') ...[
         const SizedBox(height: 8),
         Text(_quoteLabel(),
@@ -5136,6 +5155,18 @@ class _DataTabState extends State<_DataTab> {
 
   List<DataPlan> get _plans => _fetchedPlans.isNotEmpty ? _fetchedPlans : (_net == null ? [] : (_kDataPlans[_net] ?? []));
 
+  // XAMEPAY_RECENT_NUMBERS_UI_V1: a number picked from the list brings its network and plans with it.
+  int _recentTick = 0;
+  void _pickNumber(String phone, String net) {
+    _ngTok++; // drop any network lookup still running for another number
+    _netManual = false;
+    _phone = phone;
+    if (!widget.region.networks.any((n) => n.id == net)) { _dataNetDetectSchedule(phone); return; }
+    if (net == _net && _fetchedPlans.isNotEmpty) return;
+    setState(() { _net = net; _plan = null; _fetchedPlans = []; });
+    _fetchPlans(net);
+  }
+
   // XAMEPAY_NG_AUTONET_DATA_V1: pre-select the Nigerian network from the typed number (same rules as the airtime tab); tapping a tile always wins.
   bool _netManual = false;
   int _ngTok = 0;
@@ -5241,6 +5272,7 @@ class _DataTabState extends State<_DataTab> {
     final state = (result['status'] ?? 'unknown').toString();
     if (state == 'succeeded') {
       await widget.onSuccess();
+      if (mounted) setState(() => _recentTick++);
       widget.snack('✅ Data purchase confirmed for $_phone.');
     } else if (state == 'refunded') {
       widget.snack('❌ Data purchase failed. Your wallet refund was completed.');
@@ -5274,8 +5306,10 @@ class _DataTabState extends State<_DataTab> {
           style: TextStyle(color: _kMuted,
               fontSize: 13, fontWeight: FontWeight.w600)),
       const SizedBox(height: 8),
-      _xf(_pCtrl, 'Enter phone number',
-          TextInputType.phone, (v) { _phone = v; _dataNetDetectSchedule(v); }),
+      RecentNumbersField(controller: _pCtrl, serverUrl: widget.serverUrl, userId: widget.userId,
+          country: widget.region.countryCode, refresh: _recentTick,
+          networkName: (id) { for (final n in widget.region.networks) { if (n.id == id) return n.label; } return ''; },
+          onChanged: (v) { _phone = v; _dataNetDetectSchedule(v); }, onPick: _pickNumber),
 
       // ── Plans ───────────────────────────────────────────────────────────
       if (_net != null) ...[
