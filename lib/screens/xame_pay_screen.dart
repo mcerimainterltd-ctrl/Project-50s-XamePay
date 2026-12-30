@@ -18,6 +18,7 @@ import 'notices_bell.dart';
 import 'pin_help.dart';
 import 'biometric_switch.dart'; // XAMEPAY_BIOMETRIC_V1
 import 'recent_numbers.dart'; // XAMEPAY_RECENT_NUMBERS_UI_V1
+import '../core/services/update_service.dart'; // XAMEPAY_UPDATE_PROMPT_V1
 import 'dart:io';
 import '../core/services/push_service.dart';
 import '../core/services/auth_service.dart';
@@ -527,7 +528,8 @@ class _XamePayScreenState extends State<XamePayScreen>
   void initState() {
     super.initState();
     _tab = TabController(length: 5, vsync: this);
-    _onReturn = AppLifecycleListener(onResume: () { if (mounted) setState(() => _returns++); });
+    _onReturn = AppLifecycleListener(onResume: () { if (mounted) { setState(() => _returns++); UpdateService.offer(context, widget.serverUrl); } });
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) UpdateService.offer(context, widget.serverUrl); }); // XAMEPAY_UPDATE_PROMPT_V1
     _tab.addListener(() {
       if (!_tab.indexIsChanging) return;
       final idx = _tab.index;
@@ -2012,6 +2014,7 @@ class _XamePayScreenState extends State<XamePayScreen>
                   );
                 },
               ),
+              UpdateLine(serverUrl: widget.serverUrl), // XAMEPAY_UPDATE_PROMPT_V1
             ],
           ),
         ),
