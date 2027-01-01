@@ -36,6 +36,7 @@ class TransactionDetailsScreen extends StatelessWidget {
   final String sessionId;
   final String paymentMethod;
   final bool walletTransfer; // XAMEPAY_WALLET_DETAILS_V1
+  final String note; // XAME_LINK_UI_V1: what the payment is for
   final DateTime ts;
   final String Function(double) fmt;
   /// Live transfer status: 'processing' | 'succeeded' | 'failed'.
@@ -66,6 +67,7 @@ class TransactionDetailsScreen extends StatelessWidget {
     required this.sessionId,
     required this.paymentMethod,
     this.walletTransfer = false,
+    this.note = '',
     required this.ts,
     required this.fmt,
     this.liveStatus,
@@ -162,6 +164,7 @@ class TransactionDetailsScreen extends StatelessWidget {
                   else if (bankName.isNotEmpty) bankName
                   else if (accountNumber.isNotEmpty) accountNumber,
                 ].join('\n')),
+              if (note.isNotEmpty) _detailRow('For', note),
               if (paidText.isNotEmpty) _detailRow('You paid', paidText),
               _detailRow('Transaction No.', txRef, copyable: true, context: context),
               _detailRow('Payment Method', paymentMethod),
@@ -252,6 +255,7 @@ class TransactionDetailsScreen extends StatelessWidget {
             'Recipient',
             [recipientName, if (bankName.isNotEmpty) bankName, if (accountNumber.isNotEmpty) accountNumber].join(' · '),
           ),
+          if (note.isNotEmpty) _receiptRow('For', note),
           if (paidText.isNotEmpty) _receiptRow('You paid', paidText),
           _receiptRow('Date & Time', _fmtTs(ts)),
           _receiptRow('Reference', txRef),

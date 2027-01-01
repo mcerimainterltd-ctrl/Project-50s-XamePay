@@ -15,6 +15,7 @@ import 'investors_screen.dart';
 import 'profile_screen.dart';
 import 'kolo_screen.dart';
 import 'schedules_screen.dart'; // XAMEPAY_SCHEDULES_UI_V1
+import 'xame_link_screen.dart'; // XAME_LINK_UI_V1
 import 'notices_bell.dart';
 import 'pin_help.dart';
 import 'biometric_switch.dart'; // XAMEPAY_BIOMETRIC_V1
@@ -91,6 +92,7 @@ class WalletTx {
   final int? cashback;
   final String? sentCurrency, recvCurrency, recipient;
   final String txCurrency; // XAMEPAY_TX_CURRENCY_V1
+  final String txNote; // XAME_LINK_UI_V1: what the payment is for
   final String txSenderName, txSenderBankName, txSenderAccountNumber, txRecipientName, txBankName, txAccountNumber, txRecipientBankName, txRecipientAccountNumber;
   WalletTx.fromJson(Map<String, dynamic> j)
       : id               = j['_id']?.toString() ?? j['id']?.toString() ?? '${DateTime.now().millisecondsSinceEpoch}',
@@ -110,6 +112,7 @@ class WalletTx {
         cashback         = (j['cashback']   as num?)?.toInt(),
         sentCurrency     = j['sentCurrency']?.toString(),
         txCurrency       = (j['currency']?.toString() ?? '').trim().toUpperCase(),
+        txNote                  = j['note']?.toString()                    ?? '',
         txSenderName            = j['senderName']?.toString()              ?? '',
         txSenderBankName        = j['senderBankName']?.toString()          ?? '',
         txSenderAccountNumber   = j['senderAccountNumber']?.toString()     ?? '',
@@ -1004,8 +1007,13 @@ class _XamePayScreenState extends State<XamePayScreen>
                 refreshKey: '$_currency$_balance|$_returns'),
           ]),
         ),
-        SchedulesEntry(serverUrl: widget.serverUrl, userId: widget.userId, contacts: widget.xameContacts, // XAMEPAY_SCHEDULES_UI_V1
-            refreshKey: '$_currency$_balance|$_returns'),
+        Row(children: [ // XAME_LINK_UI_V1
+          XameLinkEntry(serverUrl: widget.serverUrl, userId: widget.userId, onVisible: (v) => _setShown('link', v),
+              refreshKey: '$_currency$_balance|$_returns'),
+          SizedBox(width: _isShown('link') && _isShown('schedules') ? 8 : 0),
+          SchedulesEntry(serverUrl: widget.serverUrl, userId: widget.userId, contacts: widget.xameContacts, // XAMEPAY_SCHEDULES_UI_V1
+              onVisible: (v) => _setShown('schedules', v), refreshKey: '$_currency$_balance|$_returns'),
+        ]),
       ]),
       ]),
     );
@@ -6164,7 +6172,8 @@ class _HistoryTabState extends State<_HistoryTab> {
       accountNumber:       recipientAccountNumber,
       txRef:               tx.flwRef.isNotEmpty ? tx.flwRef : tx.id,
       sessionId:           tx.id,
-      paymentMethod:       'XamePay Wallet',
+      paymentMethod:       tx.label.endsWith(' · Xame Link') ? 'Xame Link (web)' : 'XamePay Wallet',
+      note:                tx.txNote,
       walletTransfer: tx.txBankName.isEmpty && tx.txAccountNumber.isEmpty && tx.txSenderBankName.isEmpty && tx.txSenderAccountNumber.isEmpty && tx.txRecipientBankName.isEmpty && tx.txRecipientAccountNumber.isEmpty,
       ts:                  DateTime.tryParse(tx.ts) ?? DateTime.now(),
       fmt:                 widget.fmt,

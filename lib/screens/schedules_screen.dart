@@ -156,7 +156,8 @@ Widget _problem(String? t) => t == null || t.isEmpty ? const SizedBox.shrink()
 class SchedulesEntry extends StatefulWidget {
   final String serverUrl, userId, refreshKey;
   final List<Map<String, String>> contacts;
-  const SchedulesEntry({super.key, required this.serverUrl, required this.userId, required this.refreshKey, required this.contacts});
+  final ValueChanged<bool> onVisible; // XAME_LINK_UI_V1: shares its line with My Xame Link
+  const SchedulesEntry({super.key, required this.serverUrl, required this.userId, required this.refreshKey, required this.contacts, required this.onVisible});
   @override
   State<SchedulesEntry> createState() => _SchedulesEntryState();
 }
@@ -171,23 +172,23 @@ class _SchedulesEntryState extends State<SchedulesEntry> {
     if (widget.userId.isEmpty) return;
     try {
       final d = await _Api(widget.serverUrl, widget.userId).load();
-      if (mounted && d['success'] == true) setState(() => _visible = d['visible'] == true);
+      if (mounted && d['success'] == true) { setState(() => _visible = d['visible'] == true); widget.onVisible(_visible); }
     } catch (_) {}
   }
   @override
   Widget build(BuildContext context) {
     if (!_visible) return const SizedBox.shrink();
-    return Padding(
+    return Expanded(child: Padding(
       padding: const EdgeInsets.only(top: 8),
       child: GestureDetector(
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SchedulesScreen(serverUrl: widget.serverUrl, userId: widget.userId, contacts: widget.contacts))),
         child: Container(
           width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 10), alignment: Alignment.center,
           decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0x80E6C978))),
-          child: const Text('📅 Scheduled payments', maxLines: 1, style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+          child: const Text('📅 Schedules', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
         ),
       ),
-    );
+    ));
   }
 }
 
