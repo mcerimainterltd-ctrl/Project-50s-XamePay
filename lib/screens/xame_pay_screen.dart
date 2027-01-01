@@ -14,6 +14,7 @@ import 'esusu_screen.dart';
 import 'investors_screen.dart';
 import 'profile_screen.dart';
 import 'kolo_screen.dart';
+import 'schedules_screen.dart'; // XAMEPAY_SCHEDULES_UI_V1
 import 'notices_bell.dart';
 import 'pin_help.dart';
 import 'biometric_switch.dart'; // XAMEPAY_BIOMETRIC_V1
@@ -1003,6 +1004,8 @@ class _XamePayScreenState extends State<XamePayScreen>
                 refreshKey: '$_currency$_balance|$_returns'),
           ]),
         ),
+        SchedulesEntry(serverUrl: widget.serverUrl, userId: widget.userId, contacts: widget.xameContacts, // XAMEPAY_SCHEDULES_UI_V1
+            refreshKey: '$_currency$_balance|$_returns'),
       ]),
       ]),
     );
