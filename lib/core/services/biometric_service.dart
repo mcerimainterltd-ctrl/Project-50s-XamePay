@@ -37,6 +37,24 @@ class BiometricService {
     }
   }
 
+  /// Why the switch cannot be used here, in words for the owner. Empty when it can, or when the phone has no reader at all.
+  static Future<String> whyNot() async {
+    try {
+      if (!await _auth.canCheckBiometrics) return '';
+      if (Platform.isAndroid) {
+        final sdk = await _device.invokeMethod<int>('sdk');
+        if (sdk == null) return '';
+        if (sdk < 28) return 'Needs Android 9 or later. Use your 6-digit code.';
+      }
+      if (await available()) return '';
+      final kinds = await _auth.getAvailableBiometrics();
+      if (kinds.isEmpty) return 'Add a fingerprint or face in your phone settings to use this.';
+      return 'The fingerprint or face on this phone cannot be used here. Use your 6-digit code.';
+    } catch (_) {
+      return '';
+    }
+  }
+
   /// Android only: false once a fingerprint or face was added to this phone after the switch was turned on.
   static Future<bool> unchanged() async {
     if (!Platform.isAndroid) return true;

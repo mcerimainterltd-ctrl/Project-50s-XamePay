@@ -1,5 +1,5 @@
 // lib/screens/biometric_switch.dart
-// XAMEPAY_BIOMETRIC_V1: the Settings switch. It is not shown on phones that cannot do it.
+// XAMEPAY_BIOMETRIC_V1: the Settings switch. Phones that cannot use it are told why (XAMEPAY_BIOMETRIC_WHY_V1).
 import 'package:flutter/material.dart';
 import '../core/services/biometric_service.dart';
 
@@ -11,7 +11,7 @@ class BiometricSwitch extends StatefulWidget {
 
 class _BiometricSwitchState extends State<BiometricSwitch> {
   bool _can = false, _on = false, _busy = false;
-  String _msg = '';
+  String _msg = '', _why = '';
 
   @override
   void initState() {
@@ -21,9 +21,10 @@ class _BiometricSwitchState extends State<BiometricSwitch> {
 
   Future<void> _load() async {
     final can = await BiometricService.available();
+    final why = can ? '' : await BiometricService.whyNot();
     if (await BiometricService.isOn() && !await BiometricService.unchanged()) await BiometricService.turnOff();
     final on = await BiometricService.isOn();
-    if (mounted) setState(() { _can = can; _on = on; });
+    if (mounted) setState(() { _can = can; _on = on; _why = why; });
   }
 
   Future<void> _change(bool on) async {
@@ -43,10 +44,10 @@ class _BiometricSwitchState extends State<BiometricSwitch> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_can) return const SizedBox.shrink();
+    if (!_can && _why.isEmpty) return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.only(top: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: _can ? 6 : 14),
       decoration: BoxDecoration(
         color: const Color(0xFF0E4434),
         borderRadius: BorderRadius.circular(14),
@@ -57,10 +58,10 @@ class _BiometricSwitchState extends State<BiometricSwitch> {
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Open with fingerprint or face', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-          Text(_msg.isNotEmpty ? _msg : 'Anyone whose fingerprint or face is saved on this phone can open XamePay',
+          Text(_msg.isNotEmpty ? _msg : !_can ? _why : 'Anyone whose fingerprint or face is saved on this phone can open XamePay',
               style: TextStyle(color: _msg.isNotEmpty ? const Color(0xFFFF8A80) : Colors.white54, fontSize: 12)),
         ])),
-        Switch(value: _on, onChanged: _busy ? null : _change, activeThumbColor: const Color(0xFFE6C978)),
+        if (_can) Switch(value: _on, onChanged: _busy ? null : _change, activeThumbColor: const Color(0xFFE6C978)),
       ]),
     );
   }
