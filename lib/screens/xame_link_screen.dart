@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/services/auth_service.dart';
+import 'search_picker.dart'; // XAME_LINK_CURRENCY_V1
 
 const _bg = Color(0xFF04231B);
 const _card = Color(0xFF0A3327);
@@ -108,6 +109,7 @@ class _XameLinkScreenState extends State<XameLinkScreen> {
   _Json? _data;
   String? _error;
   bool _busy = false;
+  String _cur = ''; // XAME_LINK_CURRENCY_V1: '' is naira only
 
   @override
   void initState() { super.initState(); _get(); }
@@ -126,13 +128,20 @@ class _XameLinkScreenState extends State<XameLinkScreen> {
   }
 
   double get _value => double.tryParse(_amount.text) ?? 0;
-  bool get _amountOk => _amount.text.isEmpty || (_value >= _n(_data!['minAmount']) && _value <= _n(_data!['maxAmount']));
+  // XAME_LINK_CURRENCY_V1: the server sends the currencies with today's rate (naira for one unit). Payments stay in naira.
+  _Json? get _money { for (final c in _list(_data!['currencies'])) { if (_s(c['code']) == _cur && _n(c['naira']) > 0) return c; } return null; }
+  num get _max => _money == null ? _n(_data!['maxAmount']) : _n(_data!['foreignMaxAmount']);
+  bool get _amountOk => _amount.text.isEmpty || (_value >= _n(_data!['minAmount']) && _value <= _max);
+  // Same rounding as the server: whole naira, paid on top
+  int get _abroadFee => ((_value * _n(_data!['foreignFeePercent']) * 1e6).round() / 1e8).ceil();
+  String _in(_Json c, num naira) => '${_s(c['sign'])}${NumberFormat(_n(c['digits']) == 0 ? '#,##0' : '#,##0.00', 'en_US').format(naira / _n(c['naira']))}';
+  String get _about { final c = _money; return c == null || _value <= 0 || !_amountOk ? '' : 'about ${_in(c, _value + _abroadFee)} with the card fee'; }
   String get _link {
-    final q = <String, String>{if (_amount.text.isNotEmpty && _amountOk) 'amount': _plain(_value), if (_for.text.trim().isNotEmpty) 'note': _for.text.trim()};
+    final q = <String, String>{if (_amount.text.isNotEmpty && _amountOk) 'amount': _plain(_value), if (_about.isNotEmpty) 'cur': _cur, if (_for.text.trim().isNotEmpty) 'note': _for.text.trim()};
     final u = Uri.parse(_s(_data!['url']));
     return q.isEmpty ? u.toString() : u.replace(queryParameters: q).toString();
   }
-  String get _message => 'Pay ${_s(_data!['name'])}${_amount.text.isNotEmpty && _amountOk ? ' ${_naira(_value)}' : ''}${_for.text.trim().isEmpty ? '' : ' for ${_for.text.trim()}'}. No app needed:\n$_link';
+  String get _message => 'Pay ${_s(_data!['name'])}${_amount.text.isNotEmpty && _amountOk ? ' ${_naira(_value)}' : ''}${_about.isEmpty ? '' : ' ($_about)'}${_for.text.trim().isEmpty ? '' : ' for ${_for.text.trim()}'}. No app needed:\n$_link';
 
   void _say(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   void _copy() { Clipboard.setData(ClipboardData(text: _link)); _say('Link copied.'); }
@@ -146,11 +155,12 @@ class _XameLinkScreenState extends State<XameLinkScreen> {
             const SizedBox(height: 10),
             Text('Pay ${_s(_data!['name'])}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.black, fontSize: 20, fontWeight: FontWeight.w700)),
             if (_amount.text.isNotEmpty && _amountOk) Text(_naira(_value), style: const TextStyle(color: Colors.black, fontSize: 28, fontWeight: FontWeight.w800)),
+            if (_about.isNotEmpty) Text(_about, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black87, fontSize: 14)),
             if (_for.text.trim().isNotEmpty) Text(_for.text.trim(), textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54, fontSize: 14)),
             _qr(_link, 240),
             const Text('Scan with your phone camera to pay', style: TextStyle(color: Colors.black, fontSize: 15, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
-            const Text('Card, bank transfer or USSD. No app needed.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+            Text(_about.isEmpty ? 'Card, bank transfer or USSD. No app needed.' : 'Pay by card from any country. No app needed.', style: const TextStyle(color: Colors.black54, fontSize: 12)),
           ]),
         )),
       );
@@ -175,6 +185,20 @@ class _XameLinkScreenState extends State<XameLinkScreen> {
         child: Column(crossAxisAlignment: center ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: c));
   InputDecoration _dec(String label, {String? prefix, String? error}) => InputDecoration(filled: true, fillColor: _bg, labelText: label, counterText: '', errorText: error,
       errorStyle: const TextStyle(color: _red), labelStyle: const TextStyle(color: _muted), prefixText: prefix, prefixStyle: const TextStyle(color: Colors.white, fontSize: 16));
+
+  Widget _equal(_Json c) => Container(
+        width: double.infinity, margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x80E6C978))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${_naira(_value)} is about ${_in(c, _value)}', style: const TextStyle(color: _gold, fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text('They pay about ${_in(c, _value + _abroadFee)} (${_naira(_value + _abroadFee)}) with the ${_n(_data!['foreignFeePercent'])}% card fee. You receive ${_naira(_value)}.',
+              style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
+          const SizedBox(height: 4),
+          Text("Today's rate: ${_s(c['sign'])}1 = ${_naira(_n(c['naira']))}. The card is charged in naira, and their bank sets the final rate.",
+              style: const TextStyle(color: _muted, fontSize: 12, height: 1.4)),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -216,11 +240,22 @@ class _XameLinkScreenState extends State<XameLinkScreen> {
                 TextField(
                   controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
                   style: const TextStyle(color: Colors.white, fontSize: 16), onChanged: (_) => setState(() {}),
-                  decoration: _dec('Amount', prefix: '₦ ', error: _amountOk ? null : 'Between ${_naira(_n(d['minAmount']))} and ${_naira(_n(d['maxAmount']))}')),
+                  decoration: _dec('Amount', prefix: '₦ ', error: _amountOk ? null : 'Between ${_naira(_n(d['minAmount']))} and ${_naira(_max)}${_money == null ? '' : ' from abroad'}')),
                 const SizedBox(height: 10),
+                if (_list(d['currencies']).isNotEmpty) ...[ // XAME_LINK_CURRENCY_V1
+                  SearchPick<String>(
+                    value: _amount.text.isEmpty ? null : _money == null ? '' : _cur, title: 'Show the amount in', hint: 'Type the amount in naira first',
+                    decoration: _dec('Paying from abroad? Choose the currency'),
+                    items: [const PickItem<String>('', 'Naira only', subtitle: 'The payer is in Nigeria', leading: '🇳🇬'),
+                      for (final c in _list(d['currencies'])) PickItem<String>(_s(c['code']), '${_s(c['name'])} (${_s(c['code'])})', subtitle: _s(c['where']), leading: _s(c['flag']))],
+                    onChanged: _amount.text.isEmpty ? null : (v) { setState(() => _cur = v); _get(); },
+                  ),
+                  if (_about.isNotEmpty) _equal(_money!),
+                  const SizedBox(height: 10),
+                ],
                 TextField(controller: _for, maxLength: 80, style: const TextStyle(color: Colors.white), onChanged: (_) => setState(() {}), decoration: _dec('What is it for?')),
                 const SizedBox(height: 8),
-                Text('The code and link change as you type. The person who pays adds a ${_plain(_n(d['feePercent']))}% fee, so you receive the full amount. Cards from outside Nigeria cost more, and that is taken from what you receive.',
+                Text('The code and link change as you type. The person who pays adds a ${_n(d['feePercent'])}% fee, so you receive the full amount. ${d['foreign'] == true ? 'For a card from outside Nigeria the fee is ${_n(d['foreignFeePercent'])}%, and the money reaches you in about ${_plain(_n(d['holdDays']))} working days.' : 'Cards from outside Nigeria cost more, and that is taken from what you receive.'}',
                     style: const TextStyle(color: _muted, fontSize: 12, height: 1.4)),
               ]),
               if (_list(d['payments']).isNotEmpty) _box([
