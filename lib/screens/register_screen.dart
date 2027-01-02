@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/services/auth_service.dart';
+import 'search_picker.dart'; // XAMEPAY_LIST_SEARCH_V1
 import '../shared/models/xame_user.dart';
 
 const _emerald = Color(0xFF064E3B);
@@ -93,18 +94,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             : const Text('Loading countries…'),
       );
     }
-    return DropdownButtonFormField<String>(
-      value: _homeCountry,
-      isExpanded: true,
-      decoration: _decoration('Country of your wallet'),
-      items: _regions
-          .map((r) => DropdownMenuItem<String>(
-                value: r['code'].toString(),
-                child: Text('${r['name']} (${r['currency']})'),
-              ))
-          .toList(),
-      onChanged: _busy ? null : (v) => setState(() => _homeCountry = v),
-      validator: (v) => v == null ? 'Choose your wallet country' : null,
+    return FormField<String>( // XAMEPAY_LIST_SEARCH_V1
+      initialValue: _homeCountry,
+      validator: (_) => _homeCountry == null ? 'Choose your wallet country' : null,
+      builder: (field) => SearchPick<String>(
+        value: _homeCountry, title: 'Country of your wallet', hint: 'Choose your country',
+        color: _charcoal, hintColor: const Color(0xFF66736B),
+        decoration: _decoration('Country of your wallet').copyWith(errorText: field.errorText),
+        items: [for (final r in _regions) PickItem(r['code'].toString(), '${r['name']} (${r['currency']})')],
+        onChanged: _busy ? null : (v) { setState(() => _homeCountry = v); field.didChange(v); },
+      ),
     );
   }
 

@@ -16,6 +16,7 @@ import 'profile_screen.dart';
 import 'kolo_screen.dart';
 import 'schedules_screen.dart'; // XAMEPAY_SCHEDULES_UI_V1
 import 'xame_link_screen.dart'; // XAME_LINK_UI_V1
+import 'search_picker.dart'; // XAMEPAY_LIST_SEARCH_V1
 import 'notices_bell.dart';
 import 'pin_help.dart';
 import 'biometric_switch.dart'; // XAMEPAY_BIOMETRIC_V1
@@ -1789,26 +1790,10 @@ class _XamePayScreenState extends State<XamePayScreen>
               _sLabel('🌍 Region & Currency'),
               const SizedBox(height: 8),
               // Region picker — shows flag + country + currency code
-              DropdownButtonFormField<String>(
-                value: tc, isExpanded: true, dropdownColor: _kBg,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: _dropDeco(),
-                items: _kRegions.map((r) => DropdownMenuItem(
-                  value: r.countryCode,
-                  child: Row(children: [
-                    Text(r.flag, style: const TextStyle(fontSize: 18)),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(_regionLabel(r),
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white, fontSize: 14))),
-                  ]),
-                )).toList(),
-                onChanged: (v) {
-                  if (v != null) {
-                    ss(() { tc = v; regionErr = null; });
-                  }
-                },
+              SearchPick<String>( // XAMEPAY_LIST_SEARCH_V1
+                value: tc, title: 'Region & Currency', decoration: _dropDeco(),
+                items: [for (final r in _kRegions) PickItem(r.countryCode, _regionLabel(r), leading: r.flag)],
+                onChanged: (v) => ss(() { tc = v; regionErr = null; }),
               ),
               // XAMEPAY_WALLET_REGION_V2: show the server's reason inside the sheet.
               if (regionErr != null)
@@ -1825,27 +1810,12 @@ class _XamePayScreenState extends State<XamePayScreen>
                 'alongside your wallet currency.',
                 style: TextStyle(color: _kMuted, fontSize: 12)),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                value: td, isExpanded: true, dropdownColor: _kBg,
-                style: const TextStyle(color: Colors.white, fontSize: 14),
-                decoration: _dropDeco(),
-                items: _kCurrencyRegions.map((r) => DropdownMenuItem(
-                  value: r.currency,
-                  child: Row(children: [
-                    Text(r.flag, style: const TextStyle(fontSize: 18)),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(
-                        '${r.symbol} ${r.currency} — ${r.country}',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white, fontSize: 14))),
-                  ]),
-                )).toList(),
+              SearchPick<String>( // XAMEPAY_LIST_SEARCH_V1
+                value: td, title: 'Display Balance In', decoration: _dropDeco(),
+                items: [for (final r in _kCurrencyRegions) PickItem(r.currency, '${r.symbol} ${r.currency} — ${r.country}', leading: r.flag)],
                 onChanged: (v) {
-                  if (v != null) {
-                    ss(() => td = v);
-                    _FxService.load(_currency).then((_) => ss(() {}));
-                  }
+                  ss(() => td = v);
+                  _FxService.load(_currency).then((_) => ss(() {}));
                 },
               ),
               if (_currency != td)
@@ -2479,25 +2449,18 @@ class _RequestMoneySheetState extends State<_RequestMoneySheet> {
               style: TextStyle(color: _kMuted, fontSize: 12,
                   fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
-          DropdownButtonFormField<Map<String, String>>(
-            value: _selectedContact,
-            dropdownColor: _kCard,
-            style: const TextStyle(color: Colors.white, fontSize: 14),
+          SearchPick<String>( // XAMEPAY_LIST_SEARCH_V1
+            value: _selectedContact?["id"], title: "Select Contact", hint: "Choose contact",
             decoration: InputDecoration(
               filled: true, fillColor: const Color(0xFF0E4434),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(color: Colors.white24)),
               enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(color: Colors.white24)),
-              hintText: "Choose contact",
-              hintStyle: const TextStyle(color: _kMuted),
             ),
-            items: widget.contacts.map((c) => DropdownMenuItem(
-              value: c,
-              child: Text(c["name"] ?? c["id"] ?? "",
-                  style: const TextStyle(color: Colors.white)),
-            )).toList(),
-            onChanged: (v) => setState(() => _selectedContact = v),
+            items: [for (final c in widget.contacts) if ((c["id"] ?? "").isNotEmpty)
+              PickItem(c["id"]!, (c["name"] ?? "").isEmpty ? c["id"]! : c["name"]!, subtitle: c["id"]!)],
+            onChanged: (v) => setState(() => _selectedContact = widget.contacts.firstWhere((c) => c["id"] == v)),
           ),
           const SizedBox(height: 16),
           // Amount
@@ -2747,27 +2710,13 @@ class _SendTabState extends State<_SendTab> {
       const Text('Send to',
           style: TextStyle(color: _kMuted, fontSize: 13, fontWeight: FontWeight.w600)),
       const SizedBox(height: 8),
-      DropdownButtonFormField<String>(
-        value: _abCc ?? own, isExpanded: true, dropdownColor: _kBg,
-        style: const TextStyle(color: Colors.white, fontSize: 14),
-        decoration: _abDeco(),
-        menuMaxHeight: 420, // XAMEPAY_ABROAD_UI_V5: the same country list as Wallet Settings; closed countries read coming soon
-        items: _kRegions.map<DropdownMenuItem<String>>((r) {
-          final open = r.countryCode == own || _abDests.any((d) => d['country'] == r.countryCode);
-          return DropdownMenuItem<String>(
-            value: r.countryCode,
-            enabled: open,
-            child: Row(children: [
-              Text(r.flag, style: const TextStyle(fontSize: 18)),
-              const SizedBox(width: 10),
-              Expanded(child: Text(
-                  open ? '${r.country} (${r.currency})' : '${r.country} (${r.currency}) - coming soon',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: open ? Colors.white : _kMuted, fontSize: 14))),
-            ]),
-          );
-        }).toList(),
-        onChanged: (v) { if (v != null) _abPick(v); },
+      SearchPick<String>( // XAMEPAY_LIST_SEARCH_V1
+        value: _abCc ?? own, title: 'Send to', decoration: _abDeco(),
+        // XAMEPAY_ABROAD_UI_V5: the same country list as Wallet Settings; closed countries read coming soon
+        items: [for (final r in _kRegions) PickItem(r.countryCode, '${r.country} (${r.currency})',
+            subtitle: r.countryCode == own || _abDests.any((d) => d['country'] == r.countryCode) ? '' : 'Coming soon', leading: r.flag,
+            enabled: r.countryCode == own || _abDests.any((d) => d['country'] == r.countryCode))],
+        onChanged: _abPick,
       ),
       if (_abCc != null)
         const Padding(
@@ -3000,7 +2949,9 @@ class _SendTabState extends State<_SendTab> {
   final _contactSearchCtrl = TextEditingController();
   // Beneficiaries
   List<Map<String, dynamic>> _beneficiaries = [];
+  String _benefQuery = ''; // XAMEPAY_LIST_SEARCH_V1
   bool _loadingBenef = false;
+  bool _benefFits(Map<String, dynamic> b) => searchFits(_benefQuery, '${b['accountName']} ${b['bankName']} ${b['accountNumber']}'); // XAMEPAY_LIST_SEARCH_V1
   List<Map<String,String>> get _filteredContacts => widget.contacts
     .where((c) => _contactQuery.isEmpty ||
       (c['name'] ?? '').toLowerCase().contains(_contactQuery.toLowerCase()) ||
@@ -3899,7 +3850,7 @@ class _SendTabState extends State<_SendTab> {
         const SizedBox(width: 8),
         _tog('To Bank',       _bankMode,  () => setState(() { _bankMode = true; _benefMode = false; })),
         const SizedBox(width: 8),
-        _tog('Beneficiaries', _benefMode, () => setState(() { _bankMode = false; _benefMode = true; })),
+        _tog('Beneficiaries', _benefMode, () => setState(() { _bankMode = false; _benefMode = true; _benefQuery = ''; })),
       ]),
       const SizedBox(height: 20),
       if (_benefMode) ...[
@@ -3912,8 +3863,11 @@ class _SendTabState extends State<_SendTab> {
               textAlign: TextAlign.center,
               style: TextStyle(color: _kMuted, fontSize: 13)),
           ))
-        else
-          ...(_beneficiaries.map((b) => Container(
+        else ...[
+          Padding(padding: const EdgeInsets.only(bottom: 10),
+              child: ListSearchBox(key: const ValueKey('benef'), hint: 'Search beneficiaries', initial: _benefQuery, onChanged: (v) => setState(() => _benefQuery = v))),
+          if (!_beneficiaries.any(_benefFits)) nothingFound,
+          ...(_beneficiaries.where(_benefFits).map((b) => Container(
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
               color: const Color(0xFF0A3327),
@@ -3946,6 +3900,7 @@ class _SendTabState extends State<_SendTab> {
               },
             ),
           ))).toList(),
+        ],
       ] else if (!_bankMode) ...[
         // Contact search
         _xf(_contactSearchCtrl, '🔍 Search XamePage contacts…',
@@ -5167,6 +5122,10 @@ class _DataTabState extends State<_DataTab> {
   bool _fetchingPlans = false;
   @override void dispose() { _pCtrl.dispose(); super.dispose(); }
 
+  // XAMEPAY_LIST_SEARCH_V1: the search belongs to one network, so another network starts with an empty box
+  String _planQuery = ''; String? _planQueryNet;
+  List<DataPlan> get _planHits => _planQueryNet != _net ? _plans : _plans.where((p) => searchFits(_planQuery,
+      '${p.size} ${p.price.toStringAsFixed(0)} ${p.days == 1 ? '1 day daily' : p.days == 7 ? '1 week weekly 7 days' : p.days == 30 ? '1 month monthly 30 days' : '${p.days} days'}')).toList();
   List<DataPlan> get _plans => _fetchedPlans.isNotEmpty ? _fetchedPlans : (_net == null ? [] : (_kDataPlans[_net] ?? []));
 
   // XAMEPAY_RECENT_NUMBERS_UI_V1: a number picked from the list brings its network and plans with it.
@@ -5341,14 +5300,17 @@ class _DataTabState extends State<_DataTab> {
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text('No plans available for this network.',
                 style: TextStyle(color: _kMuted, fontSize: 13)))
-        else
+        else ...[
+          if (_plans.length > 3 || (_planQuery.isNotEmpty && _planQueryNet == _net)) Padding(padding: const EdgeInsets.only(bottom: 10),
+              child: ListSearchBox(key: ValueKey('plans-$_net'), hint: 'Search plans, e.g. 2GB or 30 days', initial: _planQueryNet == _net ? _planQuery : '', onChanged: (v) => setState(() { _planQuery = v; _planQueryNet = _net; }))),
+          if (_planHits.isEmpty) nothingFound,
           ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: _plans.length,
+            itemCount: _planHits.length,
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (_, i) {
-              final p = _plans[i];
+              final p = _planHits[i];
               final selected = _plan == p;
               return GestureDetector(
                 onTap: () => setState(() => _plan = p),
@@ -5409,6 +5371,7 @@ class _DataTabState extends State<_DataTab> {
               );
             },
           ),
+        ],
       ],
 
       const SizedBox(height: 24),
@@ -5519,6 +5482,8 @@ class _BillsTabState extends State<_BillsTab> {
   // Biller list state
   bool _loadingBillers = false, _billersError = false;
   List<_Biller> _billers = [];
+  String _billQuery = ''; // XAMEPAY_LIST_SEARCH_V1
+  List<_Biller> get _billHits => _billers.where((b) => searchFits(_billQuery, b.name)).toList();
 
   // Payment form state
   _BillItem? _selItem;
@@ -5534,7 +5499,7 @@ class _BillsTabState extends State<_BillsTab> {
 
   // ── Step 1 → 2: load billers for category ──────────────────────────────────
   Future<void> _loadBillers(_BillCat cat) async {
-    setState(() { _cat = cat; _billers = []; _billersError = false; _loadingBillers = true; _biller = null; });
+    setState(() { _billQuery = ''; _cat = cat; _billers = []; _billersError = false; _loadingBillers = true; _biller = null; });
     try {
       final r = await http.get(Uri.parse(
         '${widget.serverUrl}/api/wallet/bills/categories'
@@ -5720,9 +5685,14 @@ class _BillsTabState extends State<_BillsTab> {
               ]))
             : ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                itemCount: _billers.length,
-                itemBuilder: (_, i) {
-                  final b = _billers[i];
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                itemCount: (_billHits.isEmpty ? 1 : _billHits.length) + 1,
+                itemBuilder: (_, n) {
+                  if (n == 0) return Padding(padding: const EdgeInsets.only(bottom: 10),
+                      child: ListSearchBox(key: ValueKey('bill-${_cat!.type}'), initial: _billQuery, onChanged: (v) => setState(() => _billQuery = v)));
+                  if (_billHits.isEmpty) return nothingFound;
+                  final i = n - 1;
+                  final b = _billHits[i];
                   return GestureDetector(
                     onTap: () => _selectBiller(b),
                     child: Container(
@@ -5780,11 +5750,8 @@ class _BillsTabState extends State<_BillsTab> {
               style: TextStyle(color: _kMuted,
                   fontSize: 13, fontWeight: FontWeight.w600)),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: _selItem?.itemCode,
-            dropdownColor: _kBg,
-            isExpanded: true,
-            style: const TextStyle(color: Colors.white, fontSize: 14),
+          SearchPick<String>( // XAMEPAY_LIST_SEARCH_V1
+            value: _selItem?.itemCode, title: 'Select Package',
             decoration: InputDecoration(
               filled: true, fillColor: _kBg,
               border: OutlineInputBorder(
@@ -5796,14 +5763,8 @@ class _BillsTabState extends State<_BillsTab> {
               contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14, vertical: 12),
             ),
-            items: _biller!.items.map((item) => DropdownMenuItem(
-              value: item.itemCode,
-              child: Text(
-                item.amount > 0
-                    ? '${item.label}  —  ${widget.fmt(item.amount)}'
-                    : item.label,
-                style: const TextStyle(color: Colors.white, fontSize: 14)),
-            )).toList(),
+            items: [for (final item in _biller!.items) PickItem(item.itemCode, item.label,
+                subtitle: item.amount > 0 ? widget.fmt(item.amount) : '')],
             onChanged: (v) => setState(() {
               _selItem = _biller!.items.firstWhere(
                   (i) => i.itemCode == v, orElse: () => _biller!.items.first);
@@ -5981,6 +5942,10 @@ class _HistoryTabState extends State<_HistoryTab> {
 
   List<WalletTx> get txs => widget.txs;
   String Function(double) get fmt => widget.fmt;
+  String _query = ''; // XAMEPAY_LIST_SEARCH_V1
+  List<WalletTx> get _hits => _query.isEmpty ? txs : txs.where((t) => searchFits(_query,
+      '${t.label} ${t.recipient ?? ''} ${t.txNote} ${t.status} ${t.type == 'credit' ? 'received credit' : 'sent debit'} ${_fmtTs(t.ts)} ${t.amount.toStringAsFixed(2)} ${fmt(t.amount)} '
+      '${t.txSenderName} ${t.txRecipientName} ${t.txBankName} ${t.txAccountNumber} ${t.txRef} ${t.flwRef}')).toList();
 
   String _fmtTs(String ts) {
     try {
@@ -6446,12 +6411,17 @@ class _HistoryTabState extends State<_HistoryTab> {
             style: TextStyle(color: _kMuted,
                 fontSize: 15, fontWeight: FontWeight.w600)),
       ]));
+    final hits = _hits;
     return ListView.separated(
-      padding: const EdgeInsets.all(16), itemCount: txs.length,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.all(16), itemCount: (hits.isEmpty ? 1 : hits.length) + 1,
       separatorBuilder: (_, __) =>
           const Divider(color: Colors.white10, height: 1),
-      itemBuilder: (_, i) {
-        final tx = widget.txs[i]; final cr = tx.type == 'credit';
+      itemBuilder: (_, n) {
+        if (n == 0) return Padding(padding: const EdgeInsets.only(bottom: 10),
+            child: ListSearchBox(key: const ValueKey('history'), hint: 'Search name, amount, date or note', initial: _query, onChanged: (v) => setState(() => _query = v)));
+        if (hits.isEmpty) return nothingFound;
+        final tx = hits[n - 1]; final cr = tx.type == 'credit';
         return InkWell(
           onTap: () => _openTransactionDetails(context, tx),
           borderRadius: BorderRadius.circular(10),

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../core/services/auth_service.dart';
+import 'search_picker.dart'; // XAMEPAY_LIST_SEARCH_V1
 
 const _card = Color(0xFF0A3327);
 const _muted = Color(0xFF8FB5A5);
@@ -34,6 +35,8 @@ class RecentNumbersField extends StatefulWidget {
 class _RecentNumbersFieldState extends State<RecentNumbersField> {
   List<_Entry> _items = [];
   bool _open = false;
+  String _query = ''; // XAMEPAY_LIST_SEARCH_V1
+  List<_Entry> get _hits => _items.where((e) => searchFits(_query, '${e.phone} ${_pretty(e.phone)} ${widget.networkName(e.network)} ${e.me ? 'me' : ''}')).toList();
   int _tok = 0;
 
   @override void initState() { super.initState(); _load(); }
@@ -144,7 +147,7 @@ class _RecentNumbersFieldState extends State<RecentNumbersField> {
         suffixIcon: _items.isEmpty ? null : IconButton(
           tooltip: _open ? 'Hide recent numbers' : 'Show recent numbers',
           icon: Icon(_open ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, color: _muted),
-          onPressed: () { FocusScope.of(context).unfocus(); setState(() => _open = !_open); if (_open) _load(); },
+          onPressed: () { FocusScope.of(context).unfocus(); setState(() { _open = !_open; _query = ''; }); if (_open) _load(); },
         ),
       ),
     ),
@@ -155,9 +158,12 @@ class _RecentNumbersFieldState extends State<RecentNumbersField> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Colors.white12)),
         clipBehavior: Clip.antiAlias,
         child: Column(children: [
-          for (var i = 0; i < _items.length; i++) ...[
+          if (_items.length > 3 || _query.isNotEmpty) Padding(padding: const EdgeInsets.all(10),
+              child: ListSearchBox(hint: 'Search numbers', initial: _query, onChanged: (v) => setState(() => _query = v))),
+          if (_hits.isEmpty) nothingFound,
+          for (var i = 0; i < _hits.length; i++) ...[
             if (i > 0) const Divider(height: 1, color: Colors.white12),
-            _row(_items[i]),
+            _row(_hits[i]),
           ],
         ]),
       ),
